@@ -15,10 +15,12 @@ import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
+import com.hfstudio.guidenh.client.capture.CaptureCleanup;
 import com.hfstudio.guidenh.client.capture.api.CaptureBackendControls;
 import com.hfstudio.guidenh.client.capture.api.CaptureBatchController;
 import com.hfstudio.guidenh.client.capture.api.CaptureExportRequest;
 import com.hfstudio.guidenh.client.capture.api.CaptureGeometry;
+import com.hfstudio.guidenh.client.capture.api.CaptureGeometryCatalog;
 import com.hfstudio.guidenh.client.capture.api.CaptureInputOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureOutputSize;
 import com.hfstudio.guidenh.client.capture.api.CaptureRect;
@@ -73,6 +75,12 @@ public class CaptureOverlay implements AutoCloseable {
 
     public CaptureOverlay(Minecraft minecraft, CaptureSession session, CaptureInputOptions input,
         CaptureOverlayActions actions, CaptureBatchController batchController, CaptureBackendControls backend) {
+        this(minecraft, session, input, actions, batchController, backend, CaptureGeometryCatalog.EMPTY);
+    }
+
+    public CaptureOverlay(Minecraft minecraft, CaptureSession session, CaptureInputOptions input,
+        CaptureOverlayActions actions, CaptureBatchController batchController, CaptureBackendControls backend,
+        CaptureGeometryCatalog geometryCatalog) {
         this.minecraft = minecraft;
         this.session = session;
         this.actions = actions;
@@ -83,7 +91,7 @@ public class CaptureOverlay implements AutoCloseable {
         this.input = input;
         nativeControl = GuiScreen.isCtrlKeyDown();
         preview = new CapturePreviewRenderer();
-        settings = new CaptureSettingsPanel(minecraft, session, backend);
+        settings = new CaptureSettingsPanel(minecraft, session, backend, geometryCatalog);
         add(CaptureIcons.SAVE, "save", this::save);
         add(CaptureIcons.CAPTURE_ALL, "all_visible", () -> {
             settings.close();
@@ -174,15 +182,19 @@ public class CaptureOverlay implements AutoCloseable {
     }
 
     public void updateGeometry(CaptureGeometry current) {
-        if (geometry == null || !geometry.geometry()
-            .equals(current)) {
-            geometry = new CaptureGeometryIndex(current);
+        boolean includeSlotBorders = session.settings()
+            .config().includeSlotBorders;
+        if (geometry == null || !geometry.sourceGeometry()
+            .equals(current) || geometry.includeSlotBorders() != includeSlotBorders) {
+            geometry = new CaptureGeometryIndex(current, includeSlotBorders);
             candidateOffset = 0;
         }
         if (!batchController.busy()) session.follow(geometry::tracked);
     }
 
     public void draw() {
+        if (geometry != null && geometry.includeSlotBorders() != session.settings()
+            .config().includeSlotBorders) updateGeometry(geometry.sourceGeometry());
         CaptureViewport viewport = session.viewport();
         int mouseX = Mouse.getX() * viewport.logicalWidth() / viewport.pixelWidth();
         int mouseY = viewport.logicalHeight() - Mouse.getY() * viewport.logicalHeight() / viewport.pixelHeight() - 1;
@@ -203,7 +215,8 @@ public class CaptureOverlay implements AutoCloseable {
             session.settings()
                 .config().backgroundArgb,
             regions,
-            !peekSource(),
+            !peekSource() && !(session.recording() != null && session.recording()
+                .sampling() || batchController.recordingActive() && !batchController.recordingPaused()),
             session.settings()
                 .config().invertTransparencyGrid,
             previewTarget == null ? null : previewTarget.visibleBounds());
@@ -216,7 +229,9 @@ public class CaptureOverlay implements AutoCloseable {
             viewport,
             session.settings()
                 .config().maskOpacity,
-            minecraft.fontRenderer);
+            minecraft.fontRenderer,
+            session.settings()
+                .config().handleSize);
         if (batchPanel.isOpen()) {
             batchPanel.draw(viewport, mouseX, mouseY);
             return;
@@ -310,7 +325,8 @@ public class CaptureOverlay implements AutoCloseable {
             && session.settings()
                 .config().showClassName) {
             String name = hovered.className();
-            name = name.substring(name.lastIndexOf('.') + 1);
+            if (!session.settings()
+                .config().fullClassName) name = name.substring(name.lastIndexOf('.') + 1);
             tooltip(
                 name + "  "
                     + (int) hovered.visibleBounds()
@@ -407,8 +423,10 @@ public class CaptureOverlay implements AutoCloseable {
         int rows = (buttons.size() + columns - 1) / columns;
         int width = columns * 24 + 8;
         int height = rows * 24 + 12;
-        if (toolbarX < 0) toolbarX = (viewport.logicalWidth() - width) / 2;
-        if (toolbarY < 0) toolbarY = viewport.logicalHeight() - height - 14;
+        if (toolbar.isEmpty()) {
+            toolbarX = (viewport.logicalWidth() - width) / 2;
+            toolbarY = viewport.logicalHeight() - height - 14;
+        }
         toolbarX = Math.clamp(toolbarX, 4, Math.max(4, viewport.logicalWidth() - width - 4));
         toolbarY = Math.clamp(toolbarY, 4, Math.max(4, viewport.logicalHeight() - height - 14));
         toolbar = new CaptureRect(toolbarX, toolbarY, width, height);
@@ -420,12 +438,18 @@ public class CaptureOverlay implements AutoCloseable {
     }
 
     private void tooltip(String text, int mouseX, int mouseY, CaptureViewport viewport) {
-        String displayed = minecraft.fontRenderer.trimStringToWidth(text, viewport.logicalWidth() - 16);
-        int width = minecraft.fontRenderer.getStringWidth(displayed);
+        List<String> lines = minecraft.fontRenderer
+            .listFormattedStringToWidth(text, Math.max(1, viewport.logicalWidth() - 16));
+        int width = lines.stream()
+            .mapToInt(minecraft.fontRenderer::getStringWidth)
+            .max()
+            .orElse(0);
+        int height = lines.size() * minecraft.fontRenderer.FONT_HEIGHT;
         int x = Math.clamp(mouseX + 12, 4, viewport.logicalWidth() - width - 8);
-        int y = Math.clamp(mouseY - 19, 4, viewport.logicalHeight() - 26);
-        Gui.drawRect(x - 4, y - 3, x + width + 4, y + 12, CaptureUiColors.TOOLTIP);
-        minecraft.fontRenderer.drawStringWithShadow(displayed, x, y, 0xFFFFFF);
+        int y = Math.clamp(mouseY - height - 10, 4, Math.max(4, viewport.logicalHeight() - height - 8));
+        Gui.drawRect(x - 4, y - 3, x + width + 4, y + height + 3, CaptureUiColors.TOOLTIP);
+        for (int index = 0; index < lines.size(); index++) minecraft.fontRenderer
+            .drawStringWithShadow(lines.get(index), x, y + index * minecraft.fontRenderer.FONT_HEIGHT, 0xFFFFFF);
     }
 
     public void handleInput() {
@@ -497,10 +521,28 @@ public class CaptureOverlay implements AutoCloseable {
                 return;
             }
             if ((session.busy() || batchController.busy())) return;
-            if (button == 1) session.selections()
-                .redraw();
-            else if (button == 0) session.selections()
-                .begin(x, y, additive || controlDown(), targetAt(x, y));
+            if (button == 1) {
+                session.selections()
+                    .redraw(
+                        session.settings()
+                            .config().redrawAllSelections);
+                additive = !session.selections()
+                    .regions()
+                    .isEmpty();
+            } else if (button == 0) {
+                double radius = session.settings()
+                    .config().handleSize / 2d + 1;
+                session.selections()
+                    .begin(
+                        x,
+                        y,
+                        additive || controlDown(),
+                        targetAt(x, y),
+                        radius / session.viewport()
+                            .scaleX(),
+                        radius / session.viewport()
+                            .scaleY());
+            }
         } else if (button == 0) {
             draggingToolbar = false;
             if ((session.busy() || batchController.busy())) return;
@@ -575,7 +617,12 @@ public class CaptureOverlay implements AutoCloseable {
             int dx = key == Keyboard.KEY_LEFT ? -step : key == Keyboard.KEY_RIGHT ? step : 0;
             int dy = key == Keyboard.KEY_UP ? -step : key == Keyboard.KEY_DOWN ? step : 0;
             if (dx != 0 || dy != 0) session.selections()
-                .nudge(dx, dy, control);
+                .nudge(
+                    dx / session.viewport()
+                        .scaleX(),
+                    dy / session.viewport()
+                        .scaleY(),
+                    control);
         }
     }
 
@@ -663,8 +710,10 @@ public class CaptureOverlay implements AutoCloseable {
 
     @Override
     public void close() {
-        settings.close();
-        preview.close();
-        ModConfig.save();
+        CaptureCleanup cleanup = new CaptureCleanup();
+        cleanup.run(settings::close);
+        cleanup.close(preview);
+        cleanup.run(ModConfig::save);
+        cleanup.rethrow();
     }
 }

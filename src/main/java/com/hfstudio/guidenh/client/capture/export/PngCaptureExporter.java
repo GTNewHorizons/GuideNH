@@ -16,13 +16,23 @@ import com.hfstudio.guidenh.client.capture.api.CaptureExporter;
 import com.hfstudio.guidenh.client.capture.api.CaptureFrame;
 import com.hfstudio.guidenh.client.capture.api.CaptureOutputArtifact;
 import com.hfstudio.guidenh.client.capture.api.CaptureOutputSize;
+import com.hfstudio.guidenh.client.capture.api.CaptureRowExporter;
 import com.hfstudio.guidenh.client.capture.api.CaptureRows;
 
-public class PngCaptureExporter implements CaptureExporter {
+public class PngCaptureExporter implements CaptureRowExporter {
 
     @Override
     public String format() {
         return "png";
+    }
+
+    @Override
+    public long workspaceBytes(CaptureExportRequest request, CaptureOutputSize output) {
+        return workspaceBytes(output);
+    }
+
+    public static long workspaceBytes(CaptureOutputSize output) {
+        return Math.addExact(output.width() * 12L, CaptureExporter.WORKSPACE_OVERHEAD_BYTES);
     }
 
     @Override
@@ -31,6 +41,7 @@ public class PngCaptureExporter implements CaptureExporter {
         return exportRows(request, new CaptureRowComposer(request, frame), target);
     }
 
+    @Override
     public CaptureOutputArtifact exportRows(CaptureExportRequest request, CaptureRows rows, Path target)
         throws IOException {
         return exportRows(

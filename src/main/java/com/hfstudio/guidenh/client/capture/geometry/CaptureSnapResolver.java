@@ -52,17 +52,17 @@ public class CaptureSnapResolver {
     private AxisLock resolve(CaptureRect rectangle, List<CaptureTarget> targets, CaptureSnapOptions options,
         AxisLock held, boolean xAxis, boolean startEnabled, boolean endEnabled) {
         if (!startEnabled && !endEnabled) return null;
-        if (held != null && Math.abs(held.coordinate() - edge(rectangle, xAxis, held.end()))
-            <= Math.max(options.acquireDistance(), options.releaseDistance())) return held;
+        if (held != null && (held.end() ? endEnabled : startEnabled)
+            && validLock(held, rectangle, targets, options, xAxis)
+            && Math.abs(held.coordinate() - edge(rectangle, xAxis, held.end()))
+                <= Math.max(options.acquireDistance(), options.releaseDistance()))
+            return held;
         AxisLock nearest = null;
         double distance = options.acquireDistance();
         for (CaptureTarget target : targets) {
             if (!options.accepts(target)) continue;
             CaptureRect bounds = target.visibleBounds();
-            if (xAxis && (rectangle.bottom() + distance < bounds.y() || rectangle.y() - distance > bounds.bottom()))
-                continue;
-            if (!xAxis && (rectangle.right() + distance < bounds.x() || rectangle.x() - distance > bounds.right()))
-                continue;
+            if (!nearby(rectangle, bounds, xAxis, distance)) continue;
             double start = xAxis ? bounds.x() : bounds.y();
             double end = xAxis ? bounds.right() : bounds.bottom();
             for (int side = 0; side < 2; side++) {
@@ -72,11 +72,11 @@ public class CaptureSnapResolver {
                 double startDistance = Math.abs(start - ownEdge);
                 double endDistance = Math.abs(end - ownEdge);
                 if (startDistance <= distance) {
-                    nearest = new AxisLock(start, useEnd);
+                    nearest = new AxisLock(start, useEnd, target.id());
                     distance = startDistance;
                 }
                 if (endDistance <= distance) {
-                    nearest = new AxisLock(end, useEnd);
+                    nearest = new AxisLock(end, useEnd, target.id());
                     distance = endDistance;
                 }
             }
@@ -88,5 +88,29 @@ public class CaptureSnapResolver {
         return xAxis ? end ? rectangle.right() : rectangle.x() : end ? rectangle.bottom() : rectangle.y();
     }
 
-    public record AxisLock(double coordinate, boolean end) {}
+    private static boolean nearby(CaptureRect rectangle, CaptureRect bounds, boolean xAxis, double distance) {
+        return xAxis ? rectangle.bottom() + distance >= bounds.y() && rectangle.y() - distance <= bounds.bottom()
+            : rectangle.right() + distance >= bounds.x() && rectangle.x() - distance <= bounds.right();
+    }
+
+    private static boolean validLock(AxisLock held, CaptureRect rectangle, List<CaptureTarget> targets,
+        CaptureSnapOptions options, boolean xAxis) {
+        for (CaptureTarget target : targets) {
+            if (!target.id()
+                .equals(held.targetId()) || !options.accepts(target)) continue;
+            CaptureRect bounds = target.visibleBounds();
+            if (!nearby(rectangle, bounds, xAxis, Math.max(options.acquireDistance(), options.releaseDistance())))
+                return false;
+            return held.coordinate() == (xAxis ? bounds.x() : bounds.y())
+                || held.coordinate() == (xAxis ? bounds.right() : bounds.bottom());
+        }
+        return false;
+    }
+
+    public record AxisLock(double coordinate, boolean end, String targetId) {
+
+        public AxisLock(double coordinate, boolean end) {
+            this(coordinate, end, "");
+        }
+    }
 }

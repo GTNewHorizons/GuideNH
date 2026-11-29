@@ -9,6 +9,7 @@ import java.util.List;
 import com.hfstudio.guidenh.client.capture.api.CaptureContentOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureExportRequest;
 import com.hfstudio.guidenh.client.capture.api.CaptureFrame;
+import com.hfstudio.guidenh.client.capture.api.CaptureMemoryAccount;
 import com.hfstudio.guidenh.client.capture.api.CaptureOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureOutputSize;
 import com.hfstudio.guidenh.client.capture.api.CapturePixelReader;
@@ -41,6 +42,7 @@ public class CaptureHighResolutionJob implements AutoCloseable {
     private final List<CaptureRect> erasedPixels;
     private int nextValidation;
     private CaptureReadback validation;
+    private boolean closed;
 
     public CaptureHighResolutionJob(CaptureExportRequest request, CaptureRenderSnapshot snapshot, int tileSize,
         long timestamp) throws IOException {
@@ -63,6 +65,13 @@ public class CaptureHighResolutionJob implements AutoCloseable {
 
     public CaptureHighResolutionJob(CaptureExportRequest request, CaptureRenderSnapshot snapshot, int tileSize,
         long timestamp, long memoryBudget, CaptureFrame reference) throws IOException {
+        this(request, snapshot, tileSize, timestamp, memoryBudget, reference, null);
+    }
+
+    public CaptureHighResolutionJob(CaptureExportRequest request, CaptureRenderSnapshot snapshot, int tileSize,
+        long timestamp, long memoryBudget, CaptureFrame reference, CaptureMemoryAccount memory) throws IOException {
+        if (tileSize < 1 || memoryBudget < 1)
+            throw new IllegalArgumentException("Capture tile dimensions and memory allowance must be positive");
         this.snapshot = snapshot;
         this.timestamp = timestamp;
         readbackBudget = memoryBudget;
@@ -91,8 +100,8 @@ public class CaptureHighResolutionJob implements AutoCloseable {
                     .height());
         CaptureOptions options = request.options();
         long outputBudget = options.temporaryBudgetBytes() - size.rgbaBytes();
-        if (outputBudget <= 0)
-            throw new IllegalArgumentException("The high-resolution source leaves no disk space for the PNG output");
+        if (outputBudget <= 0) throw new IllegalArgumentException(
+            "The high-resolution source leaves no disk space for the encoded output");
         this.request = new CaptureExportRequest(
             request.taskId(),
             request.sourceId(),
@@ -104,7 +113,8 @@ public class CaptureHighResolutionJob implements AutoCloseable {
                 options.layout(),
                 options.outputDirectory(),
                 outputBudget,
-                options.backend()));
+                options.backend(),
+                options.format()));
         tiles = CaptureTilePlanner.plan(request, composition, size, tileSize);
         if (reference != null) {
             CaptureViewport viewport = request.viewport();
@@ -133,16 +143,23 @@ public class CaptureHighResolutionJob implements AutoCloseable {
                 }
             }
         }
-        store = new CaptureTileStore(
-            request.options()
-                .outputDirectory(),
-            size,
-            request.options()
-                .content()
-                .backgroundArgb(),
-            request.options()
-                .temporaryBudgetBytes());
         this.reference = reference == null ? null : reference.retain();
+        try {
+            store = new CaptureTileStore(
+                request.options()
+                    .outputDirectory(),
+                size,
+                request.options()
+                    .content()
+                    .backgroundArgb(),
+                request.options()
+                    .temporaryBudgetBytes(),
+                memory);
+        } catch (IOException | RuntimeException | Error failure) {
+            release(this.reference, failure);
+            this.reference = null;
+            throw failure;
+        }
     }
 
     public int completedTiles() {
@@ -167,6 +184,7 @@ public class CaptureHighResolutionJob implements AutoCloseable {
     }
 
     public boolean step(GuiTileCaptureSource source, CapturePixelReader reader, long memoryBudget) throws IOException {
+        if (closed || store == null) throw new IllegalStateException("The tiled capture no longer owns its output");
         if (nextValidation < validationTiles.size()) {
             CaptureTile tile = validationTiles.get(nextValidation);
             if (validation == null) validation = source.enqueue(
@@ -248,6 +266,8 @@ public class CaptureHighResolutionJob implements AutoCloseable {
     }
 
     public CaptureRows takeRows() {
+        if (closed || store == null || nextTile != tiles.size())
+            throw new IllegalStateException("The tiled capture has no completed output to transfer");
         CaptureRows result = new CaptureMaskedRows(request, store);
         store = null;
         return result;
@@ -255,19 +275,33 @@ public class CaptureHighResolutionJob implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
+        if (closed) return;
+        closed = true;
+        Throwable failure = release(validation, null);
+        validation = null;
+        while (!pending.isEmpty()) failure = release(
+            pending.removeFirst()
+                .readback(),
+            failure);
+        failure = release(store, failure);
+        store = null;
+        failure = release(reference, failure);
+        reference = null;
+        failure = release(snapshot, failure);
+        if (failure instanceof IOException error) throw error;
+        if (failure instanceof Error error) throw error;
+        if (failure != null) throw new IOException("Could not release all high-resolution capture resources", failure);
+    }
+
+    private static Throwable release(AutoCloseable resource, Throwable failure) {
+        if (resource == null) return failure;
         try {
-            if (validation != null) validation.close();
-            validation = null;
-            while (!pending.isEmpty()) pending.removeFirst()
-                .readback()
-                .close();
-            if (store != null) store.close();
-        } finally {
-            store = null;
-            if (reference != null) reference.close();
-            reference = null;
-            snapshot.close();
+            resource.close();
+        } catch (Throwable closing) {
+            if (failure == null) return closing;
+            if (closing != failure) failure.addSuppressed(closing);
         }
+        return failure;
     }
 
     public record TileReadback(CaptureTile tile, CaptureReadback readback) {}

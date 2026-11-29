@@ -23,6 +23,8 @@ import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
@@ -38,6 +40,7 @@ import com.hfstudio.guidenh.client.capture.api.CaptureClientGuiFactory;
 import com.hfstudio.guidenh.client.capture.api.CaptureContentOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureContext;
 import com.hfstudio.guidenh.client.capture.api.CaptureExportRequest;
+import com.hfstudio.guidenh.client.capture.api.CaptureExporter;
 import com.hfstudio.guidenh.client.capture.api.CaptureFrame;
 import com.hfstudio.guidenh.client.capture.api.CaptureFrameIdentity;
 import com.hfstudio.guidenh.client.capture.api.CaptureGeometry;
@@ -45,6 +48,7 @@ import com.hfstudio.guidenh.client.capture.api.CaptureGuiRenderer;
 import com.hfstudio.guidenh.client.capture.api.CaptureInputEvent;
 import com.hfstudio.guidenh.client.capture.api.CaptureInputOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureItemGuiFactory;
+import com.hfstudio.guidenh.client.capture.api.CaptureMemoryLimitException;
 import com.hfstudio.guidenh.client.capture.api.CaptureOutputArtifact;
 import com.hfstudio.guidenh.client.capture.api.CaptureOutputSize;
 import com.hfstudio.guidenh.client.capture.api.CapturePhaseSnapshot;
@@ -55,9 +59,12 @@ import com.hfstudio.guidenh.client.capture.api.CaptureRenderPhase;
 import com.hfstudio.guidenh.client.capture.api.CaptureRenderProbe;
 import com.hfstudio.guidenh.client.capture.api.CaptureRenderSnapshot;
 import com.hfstudio.guidenh.client.capture.api.CaptureRenderState;
+import com.hfstudio.guidenh.client.capture.api.CaptureRowExporter;
 import com.hfstudio.guidenh.client.capture.api.CaptureRows;
+import com.hfstudio.guidenh.client.capture.api.CaptureScheduleCondition;
 import com.hfstudio.guidenh.client.capture.api.CaptureSessionState;
 import com.hfstudio.guidenh.client.capture.api.CaptureTarget;
+import com.hfstudio.guidenh.client.capture.api.CaptureTargetChangePolicy;
 import com.hfstudio.guidenh.client.capture.api.CaptureViewport;
 import com.hfstudio.guidenh.client.capture.batch.CaptureBatchEngine;
 import com.hfstudio.guidenh.client.capture.cursor.CaptureSystemCursor;
@@ -79,6 +86,7 @@ import com.hfstudio.guidenh.client.capture.render.CaptureFramePhases;
 import com.hfstudio.guidenh.client.capture.render.CaptureFrozenLayers;
 import com.hfstudio.guidenh.client.capture.render.CaptureHighResolutionJob;
 import com.hfstudio.guidenh.client.capture.render.CaptureLayerMask;
+import com.hfstudio.guidenh.client.capture.render.CaptureMemoryBudget;
 import com.hfstudio.guidenh.client.capture.render.CapturePipeline;
 import com.hfstudio.guidenh.client.capture.render.CaptureQueuedFrame;
 import com.hfstudio.guidenh.client.capture.render.CaptureRecordedGuiRenderer;
@@ -116,9 +124,11 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 
 public class CaptureRuntime implements CaptureBackendControls, IResourceManagerReloadListener {
 
+    private static final Logger LOGGER = LogManager.getLogger("GuideNH GUI capture");
     private static final CaptureRuntime INSTANCE = new CaptureRuntime();
     private final CaptureRegistry registry = new CaptureRegistry();
-    private final CapturePipeline pipeline = new CapturePipeline(registry);
+    private final CaptureMemoryBudget allocations = new CaptureMemoryBudget(Long.MAX_VALUE);
+    private final CapturePipeline pipeline = new CapturePipeline(registry, allocations);
     private CaptureBackendSelection exportBackend;
     private CaptureBackendSelection exportPreference;
     private CaptureBackendSelection recordingPreference;
@@ -129,13 +139,13 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
     private CaptureQueuedFrame pendingReadback;
     private CaptureWorldSnapshot pendingWorld;
     private final CaptureFrozenLayers frozenLayers = new CaptureFrozenLayers();
-    private final CaptureDrawRecorder drawRecorder = new CaptureDrawRecorder();
+    private final CaptureDrawRecorder drawRecorder = new CaptureDrawRecorder(allocations);
     private boolean reusingLayers;
     private CaptureFrameIdentity pendingIdentity;
     private CaptureRenderState pendingTarget;
     private CaptureRenderPhase pendingPhase;
     private boolean backendPresentationHook;
-    private final CaptureExportWorker exporter = new CaptureExportWorker();
+    private final CaptureExportWorker exporter = new CaptureExportWorker(registry, allocations);
     private volatile CaptureSession session;
     private Thread captureThread;
     private CaptureOverlay overlay;
@@ -147,8 +157,9 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
     private volatile boolean activationRequested;
     private volatile boolean guiAvailable;
     private boolean nativeKeyboard;
-    private final GuiTileCaptureSource tileSource = new GuiTileCaptureSource();
+    private final GuiTileCaptureSource tileSource = new GuiTileCaptureSource(allocations);
     private CaptureHighResolutionJob highResolution;
+    private CaptureRowExporter highResolutionEncoder;
     private boolean pendingSave;
     private boolean drawingTile;
     private int sourceMouseX;
@@ -180,6 +191,13 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
     private CompletableFuture<CaptureOutputArtifact> highResolutionCompletion;
     private boolean closeAfterBatch;
     private volatile boolean resourcesInvalidated;
+    private boolean opening;
+    private boolean closing;
+    private boolean closeRequested;
+    private long memoryRetryAvailable = -1;
+    private long memoryRetryLimit;
+    private long memoryRetryRevision;
+    private CaptureViewport memoryRetryViewport;
 
     public static CaptureRuntime instance() {
         return INSTANCE;
@@ -204,23 +222,41 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
     }
 
     private long memoryBudget() {
-        return batch != null && batch.busy() ? batch.catalog()
+        long bytes;
+        if (session != null && session.recording() != null) bytes = session.recording()
             .options()
-            .memoryBudgetBytes()
-            : (long) session.settings()
-                .config().memoryBudgetMiB << 20;
+            .memoryBudgetBytes();
+        else if (batch != null && batch.busy()) bytes = batch.catalog()
+            .options()
+            .memoryBudgetBytes();
+        else bytes = (long) session.settings()
+            .config().memoryBudgetMiB << 20;
+        allocations.limit(bytes);
+        return bytes;
     }
 
     private void discardPendingFrame() {
-        if (pendingReadback != null) pendingReadback.close();
+        CaptureQueuedFrame previousReadback = pendingReadback;
+        CaptureFrame previousFrame = pendingFrame;
+        CaptureWorldSnapshot previousWorld = pendingWorld;
         pendingReadback = null;
-        if (pendingFrame != null) pendingFrame.close();
-        if (pendingWorld != null) pendingWorld.close();
         pendingFrame = null;
         pendingWorld = null;
         pendingIdentity = null;
         pendingTarget = null;
         pendingPhase = null;
+        CaptureCleanup cleanup = new CaptureCleanup();
+        if (batch != null) {
+            if (previousReadback != null) cleanup.run(
+                () -> batch.discardFrame(
+                    previousReadback.context()
+                        .frameId()));
+            else if (previousFrame != null) cleanup.run(() -> batch.discardFrame(frameId));
+        }
+        cleanup.close(previousReadback);
+        cleanup.close(previousFrame);
+        cleanup.close(previousWorld);
+        cleanup.rethrow();
     }
 
     private void reachPhase(CaptureRenderPhase phase) {
@@ -255,6 +291,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                 CaptureReadback readback = pipeline.enqueueGuiLayer(context, reader, timestamp, memoryBudget());
                 try {
                     collectRenderedGeometry(null);
+                    prepareBatchFrame(context);
                     CaptureFrameIdentity identity = new CaptureFrameIdentity(
                         pipeline.selection(),
                         previewSelection(),
@@ -273,6 +310,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                         drawRecorder.take());
                     pendingWorld = null;
                 } catch (RuntimeException error) {
+                    if (batch != null) batch.discardFrame(context.frameId());
                     readback.close();
                     throw error;
                 }
@@ -282,6 +320,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                 pendingFrame = pipeline.capture(context, reader, System.nanoTime());
                 collectRenderedGeometry(null);
             }
+            prepareBatchFrame(context);
             pendingIdentity = new CaptureFrameIdentity(pipeline.selection(), previewSelection(), content());
             pendingTarget = reusingLayers ? frozenLayers.target() : reader.target();
             pendingPhase = phase;
@@ -344,6 +383,9 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                 }
             }
         } catch (RuntimeException error) {
+            if (batch != null) batch.discardFrame(
+                queued.context()
+                    .frameId());
             captureFailed(error);
         }
     }
@@ -391,6 +433,12 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                 capturedContext,
                 captured == null ? batchHost.context()
                     .geometry() : captured));
+    }
+
+    private void prepareBatchFrame(CaptureContext context) {
+        if (batch == null || !batch.busy()) return;
+        batch.framePrepared(
+            new CaptureBatchContext(context, renderedGeometry == null ? registry.collect(context) : renderedGeometry));
     }
 
     public String readerId() {
@@ -509,6 +557,25 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
     }
 
     private void captureFailed(RuntimeException error) {
+        if (error instanceof CaptureMemoryLimitException) {
+            CaptureCleanup cleanup = new CaptureCleanup(error);
+            cleanup.close(drawRecorder);
+            cleanup.close(discardedHud);
+            cleanup.run(this::discardPendingFrame);
+            cleanup.run(frozenLayers::releaseSnapshot);
+            if (pipeline.guiOpen()) cleanup.run(() -> pipeline.finishGui(captureContext()));
+            if (session.recording() != null) session.recording()
+                .memoryUnavailable(System.nanoTime());
+            if (batchRecording != null) batchRecording.memoryUnavailable(System.nanoTime());
+            frameRequested = false;
+            reusingLayers = false;
+            memoryRetryAvailable = allocations.available();
+            memoryRetryLimit = allocations.limit();
+            memoryRetryRevision = session.refreshRevision();
+            memoryRetryViewport = session.viewport();
+            session.notify(I18n.format("guidenh.capture.failed", error.getMessage()));
+            return;
+        }
         drawRecorder.close();
         pendingSave = false;
         discardedHud.end();
@@ -636,6 +703,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
     }
 
     public void open() {
+        if (opening || closing) return;
         Minecraft minecraft = Minecraft.getMinecraft();
         if (session != null && !sourceMatches(minecraft.currentScreen)) close();
         if (session != null || !captureAvailable()) return;
@@ -643,38 +711,60 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
         GuiScreen source = minecraft.currentScreen;
         boolean gameplay = source == null;
         restoreGameplayFocus = gameplay && minecraft.inGameHasFocus;
-        if (gameplay) {
-            source = new CaptureGameplayScreen();
-            source.setWorldAndResolution(minecraft, viewport.logicalWidth(), viewport.logicalHeight());
-            minecraft.setIngameNotInFocus();
-        }
         previousKeyRepeat = Keyboard.areRepeatEventsEnabled();
-        captureThread = Thread.currentThread();
-        Keyboard.enableRepeatEvents(true);
-        session = new CaptureSession(source, viewport, gameplay);
-        OpenGuiCaptureHotkey.captureOpened();
-        updateSourcePointer(session.viewport(), true);
-        sourceVisible = true;
-        batch = new CaptureBatchEngine(registry, batchHost);
-        overlay = new CaptureOverlay(
-            minecraft,
-            session,
-            new CaptureInputOptions(
-                OpenGuiCaptureHotkey.getHotkey()
-                    .getKeyCode(),
-                nativeKeyboard),
-            new CaptureOverlayActions(
-                this::save,
-                this::startRecording,
-                session::pauseRecording,
-                session::stopRecording,
-                this::toggleSchedule,
-                this::close,
-                () -> schedule != null),
-            batch,
-            this);
-        frameRequested = true;
-        registry.opened(new CaptureContext(session.sourceScreen(), session.viewport(), frameId, partialTicks));
+        opening = true;
+        try {
+            if (gameplay) {
+                source = new CaptureGameplayScreen();
+                source.setWorldAndResolution(minecraft, viewport.logicalWidth(), viewport.logicalHeight());
+                minecraft.setIngameNotInFocus();
+            }
+            captureThread = Thread.currentThread();
+            Keyboard.enableRepeatEvents(true);
+            session = new CaptureSession(source, viewport, gameplay, registry);
+            OpenGuiCaptureHotkey.captureOpened();
+            updateSourcePointer(session.viewport(), true);
+            sourceVisible = true;
+            batch = new CaptureBatchEngine(registry, batchHost);
+            overlay = new CaptureOverlay(
+                minecraft,
+                session,
+                new CaptureInputOptions(
+                    OpenGuiCaptureHotkey.getHotkey()
+                        .getKeyCode(),
+                    nativeKeyboard),
+                new CaptureOverlayActions(
+                    this::save,
+                    this::startRecording,
+                    session::pauseRecording,
+                    session::stopRecording,
+                    this::toggleSchedule,
+                    this::close,
+                    () -> schedule != null),
+                batch,
+                this,
+                registry);
+            frameRequested = true;
+            registry.opened(new CaptureContext(session.sourceScreen(), session.viewport(), frameId, partialTicks));
+        } catch (RuntimeException | Error failure) {
+            opening = false;
+            CaptureCleanup cleanup = new CaptureCleanup(failure);
+            if (session != null) cleanup.run(this::close);
+            else {
+                captureThread = null;
+                activationRequested = false;
+                inputEvents.clear();
+                restoreInput(cleanup);
+            }
+            LOGGER.error("Could not open GUI capture", cleanup.failure());
+            if (failure instanceof Error error) throw error;
+        } finally {
+            opening = false;
+            if (closeRequested) {
+                closeRequested = false;
+                close();
+            }
+        }
     }
 
     public void routeInput(GuiScreen screen) {
@@ -756,6 +846,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
         partialTicks = partial;
         session.updateViewport(viewport);
         framePhases.begin(captureContext());
+        memoryBudget();
         try {
             boolean changed = pipeline.select(captureContext(), content(), backendSelection(), taskOwnsPipeline());
             if (changed || session.preview() != null && !session.previewMatches(content(), previewSelection()))
@@ -768,15 +859,20 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
         long sampleTime = System.nanoTime();
         if (batchRecording != null) {
             batchRecording.tick(sampleTime);
-            if (!batchRecording.finished() && !batchRecording.paused()
-                && !viewport.equals(
-                    batchRecording.request()
-                        .viewport()))
-                batchRecording.togglePause(sampleTime);
+            if (!batchRecording.finished() && !viewport.equals(
+                batchRecording.request()
+                    .viewport()))
+                batchRecordingTargetChanged(sampleTime);
         }
-        boolean wanted = session.wantsFrame(sampleTime)
-            || batchRecording != null && batchRecording.needsFrame(sampleTime);
+        boolean batchFrame = batchRecording != null && batchRecording.needsFrame(sampleTime);
+        boolean wanted = session.wantsFrame(sampleTime, batchRecording != null && batchRecording.sampling())
+            || batchFrame;
         frameRequested = wanted && pendingReadback == null && highResolution == null;
+        if (memoryRetryAvailable >= 0 && allocations.available() <= memoryRetryAvailable
+            && allocations.limit() <= memoryRetryLimit
+            && session.refreshRevision() == memoryRetryRevision
+            && viewport.equals(memoryRetryViewport)) frameRequested = false;
+        else memoryRetryAvailable = -1;
         reusingLayers = session.settings()
             .config().freezePreview
             && !session.selections()
@@ -797,12 +893,15 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                 .following()
             && !content().includeWorld()
             && renderProbe.capture(captureContext(), memoryBudget())
-                .openGl())
+                .openGl()) {
+            frozenLayers.releaseSnapshot();
             drawRecorder.begin(captureContext(), content(), memoryBudget());
-        updateSourcePointer(
-            viewport,
-            !session.settings()
-                .config().freezePreview);
+        }
+        updateSourcePointer(viewport, livePreview());
+    }
+
+    private boolean livePreview() {
+        return session != null && (session.livePreview() || batchRecording != null && batchRecording.sampling());
     }
 
     private void updateSourcePointer(CaptureViewport viewport, boolean sample) {
@@ -820,13 +919,11 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
     }
 
     public int captureMouseX(int original) {
-        return session != null && session.settings()
-            .config().freezePreview ? sourceMouseX : original;
+        return session != null && !livePreview() ? sourceMouseX : original;
     }
 
     public int captureMouseY(int original) {
-        return session != null && session.settings()
-            .config().freezePreview ? sourceMouseY : original;
+        return session != null && !livePreview() ? sourceMouseY : original;
     }
 
     public void worldReady() {
@@ -1155,8 +1252,11 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                     if (highResolution.step(tileSource, pipeline.reader())) {
                         CaptureRows rows = highResolution.takeRows();
                         CompletableFuture<CaptureOutputArtifact> completion = highResolutionCompletion;
-                        CompletableFuture<CaptureOutputArtifact> writing = exporter
-                            .submitRows(highResolution.request(), rows, highResolution.timestampNanos());
+                        CompletableFuture<CaptureOutputArtifact> writing = exporter.submitRows(
+                            highResolution.request(),
+                            rows,
+                            highResolution.timestampNanos(),
+                            highResolutionEncoder);
                         completion
                             .whenComplete((artifact, error) -> { if (completion.isCancelled()) writing.cancel(true); });
                         writing.whenComplete((artifact, error) -> {
@@ -1166,6 +1266,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                         highResolutionCompletion = null;
                         highResolution.close();
                         highResolution = null;
+                        highResolutionEncoder = null;
                         tileSource.close();
                     } else session.notify(
                         I18n.format(
@@ -1216,6 +1317,14 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
             close();
             return;
         }
+        if (session.nextRecordingRequested() && session.recording() == null && captureAvailable()) {
+            if (!sourceMatches(Minecraft.getMinecraft().currentScreen)) {
+                adoptCurrentSource();
+                session.selections()
+                    .clearTracking();
+            }
+            if (session.canSave()) startRecording();
+        }
         updateSchedule(System.nanoTime());
         if (!sourceVisible) unavailableSource();
     }
@@ -1240,80 +1349,133 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
     }
 
     private void adoptSourceScreen(GuiScreen source, boolean gameplay) {
-        if (session.sourceScreen() == source) return;
+        if (opening || closing || session == null || session.sourceScreen() == source) return;
         CaptureViewport viewport = CaptureCoordinateMapper.current(Minecraft.getMinecraft());
-        registry.closed(new CaptureContext(session.sourceScreen(), session.viewport(), frameId, partialTicks));
-        session.adoptScreen(source, viewport, gameplay);
-        geometry = null;
-        sourceVisible = true;
-        inputEvents.clear();
-        registry.opened(new CaptureContext(source, viewport, frameId, partialTicks));
-        Keyboard.enableRepeatEvents(true);
+        opening = true;
+        try {
+            registry.closed(new CaptureContext(session.sourceScreen(), session.viewport(), frameId, partialTicks));
+            session.adoptScreen(source, viewport, gameplay);
+            geometry = null;
+            sourceVisible = true;
+            inputEvents.clear();
+            registry.opened(new CaptureContext(source, viewport, frameId, partialTicks));
+            Keyboard.enableRepeatEvents(true);
+        } catch (RuntimeException | Error failure) {
+            opening = false;
+            CaptureCleanup cleanup = new CaptureCleanup(failure);
+            cleanup.run(this::close);
+            LOGGER.error("Could not change the GUI capture source", cleanup.failure());
+            if (failure instanceof Error error) throw error;
+        } finally {
+            opening = false;
+            if (closeRequested) {
+                closeRequested = false;
+                close();
+            }
+        }
+    }
+
+    private void adoptCurrentSource() {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (sourceMatches(minecraft.currentScreen)) return;
+        boolean gameplay = minecraft.currentScreen == null;
+        if (gameplay && minecraft.theWorld == null) return;
+        GuiScreen source = gameplay ? new CaptureGameplayScreen() : minecraft.currentScreen;
+        CaptureViewport viewport = CaptureCoordinateMapper.current(minecraft);
+        if (gameplay) {
+            source.setWorldAndResolution(minecraft, viewport.logicalWidth(), viewport.logicalHeight());
+            minecraft.setIngameNotInFocus();
+        }
+        adoptSourceScreen(source, gameplay);
     }
 
     public void close() {
-        if (session == null) return;
+        if (opening) {
+            closeRequested = true;
+            return;
+        }
+        if (closing || session == null) return;
         if (batch != null && batch.busy()) {
             batch.cancel();
             closeAfterBatch = true;
             return;
         }
-        if (batch != null) batch.close();
-        batch = null;
-        releaseHighResolution();
-        pendingSave = false;
-        schedule = null;
-        overlay.close();
-        registry.closed(new CaptureContext(session.sourceScreen(), session.viewport(), frameId, partialTicks));
+        closing = true;
+        CaptureCleanup cleanup = new CaptureCleanup();
         try {
-            discardedHud.close();
-            pipeline.close();
-        } catch (RuntimeException error) {
-            session.notify(I18n.format("guidenh.capture.failed", error.getMessage()));
+            cleanup.close(batch);
+            batch = null;
+            cleanup.run(this::releaseHighResolution);
+            pendingSave = false;
+            schedule = null;
+            cleanup.close(overlay);
+            cleanup.run(
+                () -> registry
+                    .closed(new CaptureContext(session.sourceScreen(), session.viewport(), frameId, partialTicks)));
+            cleanup.close(discardedHud);
+            cleanup.close(pipeline);
+            cleanup.run(this::discardPendingFrame);
+            cleanup.close(frozenLayers);
+            cleanup.close(drawRecorder);
+            reusingLayers = false;
+            cleanup.run(framePhases::close);
+            cleanup.run(renderProbe::reset);
+            cleanup.close(systemCursor);
+            tooltips.clear();
+            drawnButtons.clear();
+            overlayDraws.clear();
+            renderedGeometry = null;
+            cursorBounds = null;
+            hotbarDrawn = false;
+            frameGeometry = null;
+            geometry = null;
+            exportBackend = null;
+            exportContent = null;
+            exportPreference = null;
+            recordingPreference = null;
+            cleanup.close(session);
+            overlay = null;
+            session = null;
+            captureThread = null;
+            openedArtifact = null;
+            sourceVisible = false;
+            activationRequested = false;
+            frameRequested = false;
+            memoryRetryAvailable = -1;
+            memoryRetryViewport = null;
+            closeAfterBatch = false;
+            inputEvents.clear();
+            cleanup.run(
+                () -> CaptureClientConnection.instance()
+                    .closeCapture());
+            restoreInput(cleanup);
+        } finally {
+            closing = false;
+            closeRequested = false;
         }
-        discardPendingFrame();
-        frozenLayers.close();
-        drawRecorder.close();
-        reusingLayers = false;
-        framePhases.close();
-        renderProbe.reset();
-        systemCursor.close();
-        tooltips.clear();
-        drawnButtons.clear();
-        overlayDraws.clear();
-        renderedGeometry = null;
-        cursorBounds = null;
-        hotbarDrawn = false;
-        frameGeometry = null;
-        geometry = null;
-        exportBackend = null;
-        exportContent = null;
-        exportPreference = null;
-        recordingPreference = null;
-        session.close();
-        Keyboard.enableRepeatEvents(previousKeyRepeat);
-        overlay = null;
-        session = null;
-        captureThread = null;
-        openedArtifact = null;
-        sourceVisible = false;
-        activationRequested = false;
-        inputEvents.clear();
-        CaptureClientConnection.instance()
-            .closeCapture();
-        if (Minecraft.getMinecraft().currentScreen instanceof CaptureNavigationScreen) Minecraft.getMinecraft()
-            .displayGuiScreen(null);
-        if (restoreGameplayFocus && Minecraft.getMinecraft().currentScreen == null
-            && Minecraft.getMinecraft().theWorld != null)
-            Minecraft.getMinecraft()
-                .setIngameFocus();
+        if (cleanup.failure() != null) LOGGER.error("Could not release every GUI capture resource", cleanup.failure());
+        if (cleanup.failure() instanceof Error error) throw error;
+    }
+
+    private void restoreInput(CaptureCleanup cleanup) {
+        cleanup.run(() -> Keyboard.enableRepeatEvents(previousKeyRepeat));
+        Minecraft minecraft = Minecraft.getMinecraft();
+        cleanup.run(
+            () -> {
+                if (minecraft.currentScreen instanceof CaptureNavigationScreen) minecraft.displayGuiScreen(null);
+            });
+        cleanup.run(() -> {
+            if (restoreGameplayFocus && minecraft.currentScreen == null && minecraft.theWorld != null)
+                minecraft.setIngameFocus();
+        });
         restoreGameplayFocus = false;
     }
 
     public void save() {
         if (!session.canSave()) return;
-        if (!session.settings()
-            .config().format.equals("png")) {
+        memoryBudget();
+        if (session.settings()
+            .animationFormat()) {
             startRecording();
             return;
         }
@@ -1344,6 +1506,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
 
     public void startRecording() {
         if (!session.canSave()) return;
+        memoryBudget();
         try {
             CaptureExportRequest request = session.request(Minecraft.getMinecraft().mcDataDir.toPath());
             CaptureComposition composition = CaptureRowComposer.compose(request);
@@ -1408,10 +1571,8 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                 .notify(I18n.format("guidenh.capture.countdown", schedule.secondsUntil(now), schedule.remaining()));
             return;
         }
-        boolean available = sourceVisible && Display.isActive() && Display.isVisible();
-        if (!available) {
-            String policy = session.settings()
-                .config().unavailablePolicy;
+        String policy = scheduleUnavailablePolicy();
+        if (policy != null) {
             if (policy.equals("skip")) schedule.consumed(now);
             else if (policy.equals("stop")) schedule.cancel();
             else session.notify(I18n.format("guidenh.capture.schedule_waiting"));
@@ -1419,25 +1580,58 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
         }
         if (!session.canSave()) return;
         schedule.consumed(now);
-        if (session.settings()
-            .config().format.equals("png")) {
+        if (!session.settings()
+            .animationFormat()) {
             pendingSave = true;
             session.requestRefresh();
         } else startRecording();
     }
 
+    private String scheduleUnavailablePolicy() {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        String policy = null;
+        if (!Display.isActive()) policy = mergeSchedulePolicy(policy, CaptureScheduleCondition.FOCUS);
+        if (!Display.isVisible()) policy = mergeSchedulePolicy(policy, CaptureScheduleCondition.MINIMIZED);
+        boolean noGui = minecraft.currentScreen == null && (!session.settings()
+            .gameplay() || minecraft.theWorld == null);
+        if (noGui) policy = mergeSchedulePolicy(policy, CaptureScheduleCondition.NO_GUI);
+        if (minecraft.isGamePaused()) policy = mergeSchedulePolicy(policy, CaptureScheduleCondition.PAUSED);
+        if (!sourceVisible && !noGui || session.targetMissing())
+            policy = mergeSchedulePolicy(policy, CaptureScheduleCondition.TARGET);
+        return policy;
+    }
+
+    private String mergeSchedulePolicy(String existing, CaptureScheduleCondition condition) {
+        String policy = session.settings()
+            .schedulePolicy(condition);
+        if ("stop".equals(existing) || "stop".equals(policy)) return "stop";
+        if ("skip".equals(existing) || "skip".equals(policy)) return "skip";
+        return "wait";
+    }
+
     private void unavailableSource() {
         sourceVisible = false;
         if (batch != null && batch.busy()) {
-            if (batchRecording != null && !batchRecording.finished() && !batchRecording.paused())
-                batchRecording.togglePause(System.nanoTime());
+            batchRecordingTargetChanged(System.nanoTime());
             return;
         }
         CaptureRecording recording = session.recording();
-        if (recording != null && !recording.finished()) {
-            if (!recording.paused()) session.pauseRecording();
-            session.notify(I18n.format("guidenh.capture.target_changed"));
-        } else if (schedule == null) close();
+        if (recording != null) {
+            if (!recording.finished()) {
+                session.targetChanged();
+                if (recording.options()
+                    .targetChangePolicy() == CaptureTargetChangePolicy.PAUSE)
+                    session.notify(I18n.format("guidenh.capture.target_changed"));
+            }
+        } else if (schedule == null && !session.nextRecordingRequested()) close();
+    }
+
+    private void batchRecordingTargetChanged(long now) {
+        if (batchRecording == null || batchRecording.finished()) return;
+        if (batchRecording.options()
+            .targetChangePolicy() == CaptureTargetChangePolicy.PAUSE) {
+            if (!batchRecording.paused()) batchRecording.togglePause(now);
+        } else batchRecording.stop(now);
     }
 
     private void saveNow() {
@@ -1484,7 +1678,13 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
         String quality = request.options()
             .resolution()
             .qualityPolicy();
-        if (enlarged && !quality.equals("compatible")) {
+        CaptureExporter encoder = registry.exporter(
+            request.options()
+                .format());
+        CaptureRowExporter rowEncoder = encoder instanceof CaptureRowExporter supported ? supported : null;
+        if (enlarged && quality.equals("strict") && rowEncoder == null)
+            throw new IllegalArgumentException(I18n.format("guidenh.capture.no_row_exporter", encoder.format()));
+        if (enlarged && !quality.equals("compatible") && rowEncoder != null) {
             CaptureContext context = new CaptureContext(
                 session.sourceScreen(),
                 session.viewport(),
@@ -1525,11 +1725,13 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                         tileSource.tileLimit(tileSize, memoryBudget),
                         frame.timestampNanos(),
                         memoryBudget,
-                        frame);
+                        frame,
+                        allocations);
                 } catch (IOException | RuntimeException error) {
                     snapshot.close();
                     throw error;
                 }
+                highResolutionEncoder = rowEncoder;
                 highResolutionCompletion = new CompletableFuture<>();
                 session.outputQuality("redrawn");
                 return highResolutionCompletion;
@@ -1538,7 +1740,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                 throw new IllegalArgumentException(I18n.format("guidenh.capture.no_high_resolution"));
         }
         session.outputQuality(enlarged ? "resampled" : "native");
-        return exporter.submit(request, frame, "png");
+        return exporter.submit(request, frame, encoder);
     }
 
     public class RuntimeBatchHost implements CaptureBatchHost {
@@ -1607,17 +1809,12 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
 
         @Override
         public void adoptScreen() {
-            Minecraft minecraft = Minecraft.getMinecraft();
-            if (sourceMatches(minecraft.currentScreen)) return;
-            boolean gameplay = minecraft.currentScreen == null;
-            if (gameplay && minecraft.theWorld == null) return;
-            GuiScreen source = gameplay ? new CaptureGameplayScreen() : minecraft.currentScreen;
-            CaptureViewport viewport = CaptureCoordinateMapper.current(minecraft);
-            if (gameplay) {
-                source.setWorldAndResolution(minecraft, viewport.logicalWidth(), viewport.logicalHeight());
-                minecraft.setIngameNotInFocus();
-            }
-            adoptSourceScreen(source, gameplay);
+            adoptCurrentSource();
+        }
+
+        @Override
+        public void requestFrame() {
+            session.requestRefresh();
         }
 
         @Override
@@ -1702,6 +1899,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
         if (highResolutionCompletion != null)
             highResolutionCompletion.completeExceptionally(new CancellationException("Capture cancelled"));
         highResolutionCompletion = null;
+        highResolutionEncoder = null;
         try {
             if (highResolution != null) highResolution.close();
         } catch (IOException error) {
@@ -1715,6 +1913,8 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
     private void fallbackHighResolution(CaptureRedrawMismatchException mismatch) {
         CaptureHighResolutionJob failed = highResolution;
         CompletableFuture<CaptureOutputArtifact> completion = highResolutionCompletion;
+        CaptureRowExporter encoder = highResolutionEncoder;
+        highResolutionEncoder = null;
         highResolution = null;
         highResolutionCompletion = null;
         if (failed.originalRequest()
@@ -1735,7 +1935,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
             CaptureExportRequest request = failed.originalRequest();
             failed.close();
             session.outputQuality("resampled");
-            CompletableFuture<CaptureOutputArtifact> writing = exporter.submit(request, frame, "png");
+            CompletableFuture<CaptureOutputArtifact> writing = exporter.submit(request, frame, encoder);
             completion.whenComplete((artifact, error) -> { if (completion.isCancelled()) writing.cancel(true); });
             writing.whenComplete((artifact, error) -> {
                 if (error == null) completion.complete(artifact);
@@ -1755,10 +1955,15 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
     }
 
     public void shutdown() {
-        if (batch != null) batch.close();
+        CaptureCleanup cleanup = new CaptureCleanup();
+        cleanup.close(batch);
         batch = null;
-        if (batchRecording != null) batchRecording.close();
-        close();
-        exporter.close();
+        cleanup.close(batchRecording);
+        batchRecording = null;
+        cleanup.run(this::close);
+        cleanup.close(exporter);
+        if (cleanup.failure() != null)
+            LOGGER.error("Could not release every GUI capture resource at shutdown", cleanup.failure());
+        if (cleanup.failure() instanceof Error error) throw error;
     }
 }

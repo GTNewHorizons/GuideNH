@@ -2,6 +2,7 @@ package com.hfstudio.guidenh.client.capture.render;
 
 import net.minecraft.client.gui.GuiScreen;
 
+import com.hfstudio.guidenh.client.capture.CaptureCleanup;
 import com.hfstudio.guidenh.client.capture.api.CaptureContentOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureContext;
 import com.hfstudio.guidenh.client.capture.api.CaptureFrame;
@@ -79,17 +80,28 @@ public class CaptureFrozenLayers implements AutoCloseable {
         return (includeWorld && worldPreview != null ? worldPreview : gui).retain();
     }
 
+    public void releaseSnapshot() {
+        CaptureRecordedSnapshot previous = snapshot;
+        snapshot = null;
+        if (previous != null) previous.close();
+    }
+
     @Override
     public void close() {
-        if (snapshot != null) snapshot.close();
+        CaptureRecordedSnapshot previousSnapshot = snapshot;
+        CaptureFrame previousGui = gui;
+        CaptureFrame previousWorld = worldPreview;
         snapshot = null;
-        if (gui != null) gui.close();
-        if (worldPreview != null) worldPreview.close();
         gui = null;
         worldPreview = null;
         screen = null;
         viewport = null;
         content = null;
         target = null;
+        CaptureCleanup cleanup = new CaptureCleanup();
+        cleanup.close(previousSnapshot);
+        cleanup.close(previousGui);
+        cleanup.close(previousWorld);
+        cleanup.rethrow();
     }
 }

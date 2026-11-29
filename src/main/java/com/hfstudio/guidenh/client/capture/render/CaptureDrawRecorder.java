@@ -1,6 +1,7 @@
 package com.hfstudio.guidenh.client.capture.render;
 
 import java.util.List;
+import java.util.Objects;
 
 import net.minecraft.client.gui.FontRenderer;
 
@@ -11,14 +12,27 @@ import com.hfstudio.guidenh.client.capture.api.CaptureViewport;
 
 public class CaptureDrawRecorder implements AutoCloseable {
 
+    private final CaptureMemoryBudget memory;
+    private final boolean ownsMemoryLimit;
     private CaptureRecordedSnapshot recording;
     private int textDepth;
     private String failure = "";
 
+    public CaptureDrawRecorder() {
+        memory = new CaptureMemoryBudget(0);
+        ownsMemoryLimit = true;
+    }
+
+    public CaptureDrawRecorder(CaptureMemoryBudget memory) {
+        this.memory = Objects.requireNonNull(memory);
+        ownsMemoryLimit = false;
+    }
+
     public void begin(CaptureContext context, CaptureContentOptions content, long budget) {
         close();
         failure = "";
-        recording = new CaptureRecordedSnapshot(context, content, budget);
+        if (ownsMemoryLimit) memory.limit(budget);
+        recording = new CaptureRecordedSnapshot(context, content, budget, memory);
     }
 
     public void mesh(int[] raw, int count, int used, int mode, boolean texture, boolean color, boolean brightness,
@@ -73,8 +87,7 @@ public class CaptureDrawRecorder implements AutoCloseable {
 
     private void failed(RuntimeException error) {
         failure = error.getMessage();
-        if (recording != null) recording.close();
-        recording = null;
+        close();
     }
 
     public String failure() {
@@ -89,8 +102,9 @@ public class CaptureDrawRecorder implements AutoCloseable {
 
     @Override
     public void close() {
-        if (recording != null) recording.close();
+        CaptureRecordedSnapshot previous = recording;
         recording = null;
         textDepth = 0;
+        if (previous != null) previous.close();
     }
 }

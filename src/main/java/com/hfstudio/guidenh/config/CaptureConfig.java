@@ -49,14 +49,27 @@ public class CaptureConfig {
     @DefaultBoolean(true)
     public boolean snapping = true;
 
+    @DefaultString("[]")
+    public String disabledSnapProviders = "[]";
+
     @DefaultBoolean(true)
     public boolean snapSlots = true;
+
+    @DefaultBoolean(true)
+    public boolean includeSlotBorders = true;
 
     @DefaultBoolean(true)
     public boolean snapComponents = true;
 
     @DefaultBoolean(true)
     public boolean snapWindows = true;
+
+    @DefaultInt(6)
+    @RangeInt(min = 4, max = 32)
+    public int handleSize = 6;
+
+    @DefaultBoolean(false)
+    public boolean redrawAllSelections;
 
     @DefaultInt(6)
     @RangeInt(min = 1, max = 32)
@@ -68,6 +81,9 @@ public class CaptureConfig {
 
     @DefaultBoolean(true)
     public boolean showClassName = true;
+
+    @DefaultBoolean(false)
+    public boolean fullClassName;
 
     @DefaultBoolean(true)
     public boolean showSelectionDecorations = true;
@@ -97,6 +113,9 @@ public class CaptureConfig {
     @DefaultString("automatic")
     public String qualityPolicy = "automatic";
 
+    @DefaultString("nearest")
+    public String resampling = "nearest";
+
     @DefaultString("automatic")
     public String sourceId = "automatic";
 
@@ -105,6 +124,9 @@ public class CaptureConfig {
 
     @DefaultString("original")
     public String arrangement = "original";
+
+    @DefaultString("top_left")
+    public String alignment = "top_left";
 
     @DefaultBoolean(false)
     public boolean separateRegions;
@@ -157,6 +179,17 @@ public class CaptureConfig {
     @RangeInt(min = 0, max = 128)
     public int spritePadding = 2;
 
+    @DefaultInt(0)
+    @RangeInt(min = 0, max = 32768)
+    public int spriteCellWidth;
+
+    @DefaultInt(0)
+    @RangeInt(min = 0, max = 32768)
+    public int spriteCellHeight;
+
+    @DefaultString("top_left")
+    public String spriteAlignment = "top_left";
+
     @DefaultInt(4096)
     @RangeInt(min = 256, max = 32768)
     public int spritePageSize = 4096;
@@ -164,11 +197,29 @@ public class CaptureConfig {
     @DefaultBoolean(false)
     public boolean strictRecordingQueue;
 
+    @DefaultString("pause")
+    public String recordingTargetChangePolicy = "pause";
+
     @DefaultString("")
     public String scheduledTime = "";
 
     @DefaultString("wait")
     public String unavailablePolicy = "wait";
+
+    @DefaultString("inherit")
+    public String scheduleFocusPolicy = "inherit";
+
+    @DefaultString("inherit")
+    public String scheduleMinimizedPolicy = "inherit";
+
+    @DefaultString("inherit")
+    public String scheduleNoGuiPolicy = "inherit";
+
+    @DefaultString("inherit")
+    public String schedulePausedPolicy = "inherit";
+
+    @DefaultString("inherit")
+    public String scheduleTargetPolicy = "inherit";
 
     @DefaultInt(0)
     @RangeInt(min = 0, max = 86400)
@@ -209,6 +260,17 @@ public class CaptureConfig {
 
     @DefaultBoolean(false)
     public boolean batchScrollImages;
+
+    @DefaultString("none")
+    public String batchPageFormat = "none";
+
+    @DefaultInt(1000)
+    @RangeInt(min = 100, max = 10000)
+    public int batchPageDelayMillis = 1000;
+
+    @DefaultInt(0)
+    @RangeInt(min = 0, max = 32768)
+    public int batchPageMaximumDimension;
 
     @DefaultBoolean(true)
     public boolean batchGroupByProvider = true;

@@ -4,8 +4,22 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import net.minecraft.client.resources.I18n;
+import net.minecraft.util.StatCollector;
+
 public record CaptureSetting(String key, Supplier<String> value, Consumer<String> update,
-    Supplier<List<String>> choiceSource, boolean recapture, CaptureSliderRange slider) {
+    Supplier<List<String>> choiceSource, boolean recapture, CaptureSliderRange slider, CaptureSettingSection section) {
+
+    public static final String PROVIDER_PREFIX = "snap_provider:";
+
+    public CaptureSetting(String key, Supplier<String> value, Consumer<String> update,
+        Supplier<List<String>> choiceSource, boolean recapture, CaptureSliderRange slider) {
+        this(key, value, update, choiceSource, recapture, slider, CaptureSettingSection.forKey(key));
+    }
+
+    public CaptureSetting {
+        if (section == null) throw new IllegalArgumentException("A setting section is required");
+    }
 
     public CaptureSetting(String key, Supplier<String> value, Consumer<String> update,
         Supplier<List<String>> choiceSource, boolean recapture) {
@@ -24,7 +38,8 @@ public record CaptureSetting(String key, Supplier<String> value, Consumer<String
             update,
             choiceSource,
             recapture,
-            new CaptureSliderRange(minimum, maximum, step));
+            new CaptureSliderRange(minimum, maximum, step),
+            section);
     }
 
     private static Supplier<List<String>> immutableChoices(List<String> choices) {
@@ -34,6 +49,18 @@ public record CaptureSetting(String key, Supplier<String> value, Consumer<String
 
     public List<String> choices() {
         return List.copyOf(choiceSource.get());
+    }
+
+    public String label() {
+        if (!key.startsWith(PROVIDER_PREFIX)) return I18n.format("guidenh.capture.setting." + key);
+        String id = key.substring(PROVIDER_PREFIX.length());
+        String translationKey = "guidenh.capture.value." + id;
+        String name = StatCollector.canTranslate(translationKey) ? I18n.format(translationKey) : id;
+        return I18n.format("guidenh.capture.setting.snap_provider", name);
+    }
+
+    public CaptureSetting withSection(CaptureSettingSection section) {
+        return new CaptureSetting(key, value, update, choiceSource, recapture, slider, section);
     }
 
     public void cycle(int direction) {
