@@ -15,12 +15,14 @@ import com.hfstudio.guidenh.client.capture.api.CaptureRect;
 import com.hfstudio.guidenh.client.capture.api.CaptureScrollGeometry;
 import com.hfstudio.guidenh.client.capture.api.CaptureTargetDescriptor;
 import com.hfstudio.guidenh.mixins.late.compat.nei.AccessorCaptureNeiRecipe;
+import com.hfstudio.guidenh.mixins.late.compat.nei.AccessorCaptureNeiSearchBar;
 import com.hfstudio.guidenh.mixins.late.compat.nei.AccessorCaptureNeiTask;
 import com.hfstudio.guidenh.mixins.late.compat.nei.AccessorCaptureNeiText;
 
 import codechicken.lib.vec.Rectangle4i;
 import codechicken.nei.RecipeSearchField;
 import codechicken.nei.RestartableTask;
+import codechicken.nei.Widget;
 import codechicken.nei.recipe.GuiRecipe;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.RecipePageManager;
@@ -90,8 +92,15 @@ public class NeiPageBatchProvider implements CaptureBatchProvider {
                 .screen());
     }
 
-    private static boolean filterReady() {
-        RestartableTask task = AccessorCaptureNeiRecipe.guidenh$getCaptureFilterTask();
+    private static AccessorCaptureNeiSearchBar findSearchBar(AccessorCaptureNeiRecipe access) {
+        for (Widget widget : access.guidenh$getCaptureScreen()
+            .getWidgets()) {
+            if (widget instanceof AccessorCaptureNeiSearchBar searchBar) return searchBar;
+        }
+        throw new IllegalStateException("The NEI recipe search bar is not available");
+    }
+
+    private static boolean filterReady(RestartableTask task) {
         synchronized (task) {
             Thread thread = ((AccessorCaptureNeiTask) task).guidenh$getCaptureThread();
             return thread == null || !thread.isAlive();
@@ -102,6 +111,7 @@ public class NeiPageBatchProvider implements CaptureBatchProvider {
 
         private final GuiRecipe<?> gui;
         private final AccessorCaptureNeiRecipe access;
+        private final AccessorCaptureNeiSearchBar searchBar;
         private final String originalHandler;
         private final int originalOrdinal;
         private final int originalPage;
@@ -109,7 +119,6 @@ public class NeiPageBatchProvider implements CaptureBatchProvider {
         private final int originalY;
         private final String originalSearch;
         private final boolean originalSearchVisible;
-        private final int originalSearchToggle;
         private final boolean originalFocus;
         private final int originalCursor;
         private final int originalSelection;
@@ -121,6 +130,7 @@ public class NeiPageBatchProvider implements CaptureBatchProvider {
         public RecipeNavigator(GuiRecipe<?> gui) {
             this.gui = gui;
             access = (AccessorCaptureNeiRecipe) gui;
+            searchBar = findSearchBar(access);
             originalHandler = gui.getHandler()
                 .getHandlerId();
             originalOrdinal = ordinal(gui, gui.recipetype);
@@ -130,10 +140,9 @@ public class NeiPageBatchProvider implements CaptureBatchProvider {
                 .getHorizontalScrollOffset();
             originalY = access.guidenh$getCaptureContainer()
                 .getVerticalScrollOffset();
-            RecipeSearchField search = AccessorCaptureNeiRecipe.guidenh$getCaptureSearch();
+            RecipeSearchField search = searchBar.guidenh$getCaptureSearch();
             originalSearch = search.text();
             originalSearchVisible = search.isVisible();
-            originalSearchToggle = AccessorCaptureNeiRecipe.guidenh$getCaptureSearchToggle().state;
             GuiTextField input = ((AccessorCaptureNeiText) search).guidenh$getCaptureTextInput();
             originalFocus = input.isFocused();
             originalCursor = input.getCursorPosition();
@@ -155,11 +164,10 @@ public class NeiPageBatchProvider implements CaptureBatchProvider {
         }
 
         private void restoreSearch() {
-            RecipeSearchField search = AccessorCaptureNeiRecipe.guidenh$getCaptureSearch();
+            RecipeSearchField search = searchBar.guidenh$getCaptureSearch();
+            if (search.isVisible() != originalSearchVisible) searchBar.guidenh$toggleCaptureSearch();
             if (!search.text()
                 .equals(originalSearch)) search.setText(originalSearch);
-            search.setVisible(originalSearchVisible);
-            AccessorCaptureNeiRecipe.guidenh$getCaptureSearchToggle().state = originalSearchToggle;
             GuiTextField input = ((AccessorCaptureNeiText) search).guidenh$getCaptureTextInput();
             input.setFocused(originalFocus);
             input.setCursorPosition(originalCursor);
@@ -188,7 +196,7 @@ public class NeiPageBatchProvider implements CaptureBatchProvider {
         }
 
         private boolean move(int page, int x, int y) {
-            if (!filterReady()) return false;
+            if (!filterReady(searchBar.guidenh$getCaptureFilterTask())) return false;
             RecipePageManager pages = access.guidenh$getCapturePages();
             boolean changed = pages.rebuildPages();
             if (page < 0 || page >= pages.getNumPages()) return false;

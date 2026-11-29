@@ -4,9 +4,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-import codechicken.nei.Button;
-import codechicken.nei.RecipeSearchField;
-import codechicken.nei.RestartableTask;
+import codechicken.nei.WidgetContainer;
 import codechicken.nei.recipe.GuiRecipe;
 import codechicken.nei.recipe.RecipePageManager;
 import codechicken.nei.scroll.ScrollContainer;
@@ -14,20 +12,8 @@ import codechicken.nei.scroll.ScrollContainer;
 @Mixin(value = GuiRecipe.class, remap = false)
 public interface AccessorCaptureNeiRecipe {
 
-    @Accessor("searchField")
-    static RecipeSearchField guidenh$getCaptureSearch() {
-        throw new UnsupportedOperationException();
-    }
-
-    @Accessor("toggleSearch")
-    static Button guidenh$getCaptureSearchToggle() {
-        throw new UnsupportedOperationException();
-    }
-
-    @Accessor("updateFilter")
-    static RestartableTask guidenh$getCaptureFilterTask() {
-        throw new UnsupportedOperationException();
-    }
+    @Accessor("screen")
+    WidgetContainer guidenh$getCaptureScreen();
 
     @Accessor("handlerPages")
     RecipePageManager guidenh$getCapturePages();
