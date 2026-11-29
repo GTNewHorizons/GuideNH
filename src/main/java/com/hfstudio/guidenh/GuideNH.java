@@ -3,6 +3,7 @@ package com.hfstudio.guidenh;
 import static com.hfstudio.guidenh.GuideNH.MODID;
 import static com.hfstudio.guidenh.GuideNH.MODNAME;
 
+import com.hfstudio.guidenh.capture.server.CaptureServerCoordinator;
 import com.hfstudio.guidenh.guide.internal.GuideCommand;
 import com.hfstudio.guidenh.guide.internal.GuideNhBridgeCommand;
 import com.hfstudio.guidenh.guide.internal.structure.GuideNhStructureRuntime;
@@ -75,6 +76,8 @@ public class GuideNH {
         GuideNhStructureRequestHandler.clearTransfers();
         GuideNhStructureRuntime.getServerSessionStore()
             .clear();
+        CaptureServerCoordinator.instance()
+            .stop();
     }
 
     @Mod.EventHandler
