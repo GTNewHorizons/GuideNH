@@ -70,8 +70,9 @@ public enum Mixins implements IMixins {
         .addRequiredMod(Mods.ModularUI2)),
 
     NEI_CAPTURE_GUI(Side.CLIENT, Phase.LATE, Mods.NotEnoughItems, "compat.nei.AccessorCaptureNeiLayout",
-        "compat.nei.AccessorCaptureNeiRecipe", "compat.nei.AccessorCaptureNeiTask", "compat.nei.AccessorCaptureNeiText",
-        "compat.nei.MixinCaptureNeiLayers", "compat.nei.MixinCaptureNeiTooltip"),
+        "compat.nei.AccessorCaptureNeiRecipe", "compat.nei.AccessorCaptureNeiSearchBar",
+        "compat.nei.AccessorCaptureNeiTask", "compat.nei.AccessorCaptureNeiText", "compat.nei.MixinCaptureNeiLayers",
+        "compat.nei.MixinCaptureNeiTooltip"),
 
     BQ_CAPTURE_GUI(Side.CLIENT, Phase.LATE, Mods.BetterQuesting, "compat.betterquesting.AccessorCaptureBqCanvas",
         "compat.betterquesting.AccessorCaptureBqQuest", "compat.betterquesting.AccessorCaptureBqQuestLines",
