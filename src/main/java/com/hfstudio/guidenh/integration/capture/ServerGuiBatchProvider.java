@@ -9,7 +9,6 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.inventory.Container;
 
 import com.hfstudio.guidenh.capture.server.api.CaptureServerReply;
@@ -23,6 +22,7 @@ import com.hfstudio.guidenh.client.capture.api.CaptureRect;
 import com.hfstudio.guidenh.client.capture.api.CaptureTargetDescriptor;
 import com.hfstudio.guidenh.client.capture.server.CaptureClientConnection;
 import com.hfstudio.guidenh.client.capture.ui.CaptureNavigationScreen;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.integration.Mods;
 import com.hfstudio.guidenh.integration.mui2.capture.Mui2ClientContainerReadiness;
 
@@ -63,7 +63,7 @@ public class ServerGuiBatchProvider implements CaptureBatchProvider {
                     "server:empty",
                     id(),
                     CaptureBatchOptions.REACHABLE,
-                    I18n.format("guidenh.capture.server_empty"),
+                    GuideLanguage.formatClient("guidenh.capture.server_empty"),
                     "unavailable",
                     connection.reason(),
                     Map.of()));
@@ -79,7 +79,7 @@ public class ServerGuiBatchProvider implements CaptureBatchProvider {
                     "server:notice",
                     id(),
                     CaptureBatchOptions.REACHABLE,
-                    I18n.format("guidenh.capture.server_notice"),
+                    GuideLanguage.formatClient("guidenh.capture.server_notice"),
                     "unavailable",
                     connection.reason(),
                     Map.of()));
@@ -91,7 +91,7 @@ public class ServerGuiBatchProvider implements CaptureBatchProvider {
             "server:" + state,
             id(),
             CaptureBatchOptions.REACHABLE,
-            I18n.format(text),
+            GuideLanguage.formatClient(text),
             state,
             connection.reason(),
             Map.of());
@@ -102,7 +102,8 @@ public class ServerGuiBatchProvider implements CaptureBatchProvider {
             "server:" + target.id(),
             id(),
             CaptureBatchOptions.REACHABLE,
-            I18n.format(target.label()) + " (" + target.x() + ", " + target.y() + ", " + target.z() + ")",
+            GuideLanguage.formatClient(
+                target.label()) + " (" + target.x() + ", " + target.y() + ", " + target.z() + ")",
             target.availability(),
             target.reason(),
             Map.of(

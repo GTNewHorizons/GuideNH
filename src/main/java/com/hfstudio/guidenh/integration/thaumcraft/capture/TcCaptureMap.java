@@ -4,12 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import net.minecraft.client.resources.I18n;
-
 import com.hfstudio.guidenh.client.capture.api.CaptureBatchOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureRect;
 import com.hfstudio.guidenh.client.capture.api.CaptureScrollGeometry;
 import com.hfstudio.guidenh.client.capture.api.CaptureTargetDescriptor;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.mixins.late.compat.thaumcraft.AccessorGuiResearchBrowser;
 
 import thaumcraft.api.research.ResearchCategories;
@@ -119,7 +118,7 @@ public record TcCaptureMap(String category, CaptureRect viewport, double clipX, 
                     "tc:map:" + category + ":" + index,
                     "thaumcraft_pages",
                     CaptureBatchOptions.PAGES,
-                    I18n.format("guidenh.capture.thaumcraft.map_slice", category, index + 1),
+                    GuideLanguage.formatClient("guidenh.capture.thaumcraft.map_slice", category, index + 1),
                     "ready",
                     "",
                     Map.of(
@@ -139,7 +138,7 @@ public record TcCaptureMap(String category, CaptureRect viewport, double clipX, 
                 "tc:map:" + category + ":remaining",
                 "thaumcraft_pages",
                 CaptureBatchOptions.PAGES,
-                I18n.format("guidenh.capture.thaumcraft.map_slice", category, count + 1),
+                GuideLanguage.formatClient("guidenh.capture.thaumcraft.map_slice", category, count + 1),
                 "unavailable",
                 "The research map exceeds the configured target limit",
                 Map.of("kind", "map_limit", "category", category, "remaining", Long.toString(total - count))));

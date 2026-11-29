@@ -14,7 +14,6 @@ import java.util.function.IntSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.resources.I18n;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
@@ -26,6 +25,7 @@ import com.hfstudio.guidenh.client.capture.session.CaptureSchedule;
 import com.hfstudio.guidenh.client.capture.session.CaptureSession;
 import com.hfstudio.guidenh.client.capture.session.CaptureSettingsModel;
 import com.hfstudio.guidenh.config.CaptureConfig;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.screen.GuideIconButton;
 import com.hfstudio.guidenh.guide.internal.util.SmoothFloatState;
 
@@ -349,8 +349,8 @@ public class CaptureSettingsPanel {
         int height = 0;
         for (int index = 0; index < settings.size(); index++) {
             CaptureSetting setting = settings.get(index);
-            String label = (setting.key() + " " + I18n.format("guidenh.capture.setting." + setting.key()))
-                .toLowerCase(Locale.ROOT);
+            String label = (setting.key() + " "
+                + GuideLanguage.formatClient("guidenh.capture.setting." + setting.key())).toLowerCase(Locale.ROOT);
             boolean matches = true;
             for (String word : words) matches &= label.contains(word);
             if (!matches) continue;
@@ -370,7 +370,7 @@ public class CaptureSettingsPanel {
         bounds = new CaptureRect(x, y, width, height);
         Gui.drawRect(x, y, x + width, y + height, CaptureUiColors.SURFACE);
         String title = minecraft.fontRenderer
-            .trimStringToWidth(I18n.format("guidenh.capture.settings"), Math.max(1, width / 3));
+            .trimStringToWidth(GuideLanguage.formatClient("guidenh.capture.settings"), Math.max(1, width / 3));
         int searchX = x + 16 + minecraft.fontRenderer.getStringWidth(title);
         int searchWidth = Math.max(16, x + width - 8 - searchX);
         boolean hasSearch = !search.getText()
@@ -382,8 +382,9 @@ public class CaptureSettingsPanel {
         if (search.getText()
             .isEmpty() && !search.isFocused())
             minecraft.fontRenderer.drawStringWithShadow(
-                minecraft.fontRenderer
-                    .trimStringToWidth(I18n.format("guidenh.capture.settings_search"), Math.max(1, searchWidth - 24)),
+                minecraft.fontRenderer.trimStringToWidth(
+                    GuideLanguage.formatClient("guidenh.capture.settings_search"),
+                    Math.max(1, searchWidth - 24)),
                 searchX + 4,
                 y + 9,
                 0x919EAC);
@@ -419,8 +420,11 @@ public class CaptureSettingsPanel {
                 if (rowY + rowHeight <= content.y() || rowY >= content.bottom()) continue;
                 drawRow(setting, index, x, rowY, width, rowHeight, mouseX, mouseY);
             }
-            if (filtered.isEmpty()) minecraft.fontRenderer
-                .drawStringWithShadow(I18n.format("guidenh.capture.settings_no_results"), x + 8, y + 33, 0x919EAC);
+            if (filtered.isEmpty()) minecraft.fontRenderer.drawStringWithShadow(
+                GuideLanguage.formatClient("guidenh.capture.settings_no_results"),
+                x + 8,
+                y + 33,
+                0x919EAC);
         } finally {
             GL11.glPopAttrib();
         }
@@ -442,8 +446,8 @@ public class CaptureSettingsPanel {
                 Math.round(top + thumb),
                 CaptureUiColors.BORDER);
         }
-        String footer = validation.isEmpty() ? I18n.format("guidenh.capture.settings_hint") : validation;
-        if (validation.isEmpty() && backend.activeBackend() != null) footer = I18n.format(
+        String footer = validation.isEmpty() ? GuideLanguage.formatClient("guidenh.capture.settings_hint") : validation;
+        if (validation.isEmpty() && backend.activeBackend() != null) footer = GuideLanguage.formatClient(
             "guidenh.capture.active_backend",
             backendName(
                 backend.activeBackend()
@@ -467,8 +471,9 @@ public class CaptureSettingsPanel {
             .equals(List.of("false", "true"));
         int labelWidth = toggle ? width - 46 : width / 2 - 16;
         minecraft.fontRenderer.drawStringWithShadow(
-            minecraft.fontRenderer
-                .trimStringToWidth(I18n.format("guidenh.capture.setting." + setting.key()), Math.max(1, labelWidth)),
+            minecraft.fontRenderer.trimStringToWidth(
+                GuideLanguage.formatClient("guidenh.capture.setting." + setting.key()),
+                Math.max(1, labelWidth)),
             x + 8,
             y + 6,
             0xD3DAE2);
@@ -519,7 +524,7 @@ public class CaptureSettingsPanel {
 
     private static String backendName(String id) {
         String key = "guidenh.capture.value." + id;
-        String translated = I18n.format(key);
+        String translated = GuideLanguage.formatClient(key);
         return translated.equals(key) ? id : translated;
     }
 
@@ -581,7 +586,7 @@ public class CaptureSettingsPanel {
                     if (setting.recapture()) session.invalidatePreview();
                     validation = "";
                 } catch (IllegalArgumentException | IllegalStateException error) {
-                    validation = I18n.format("guidenh.capture.invalid_value", error.getMessage());
+                    validation = GuideLanguage.formatClient("guidenh.capture.invalid_value", error.getMessage());
                 }
             } else if (button == 0) {
                 editing = index;
@@ -626,7 +631,7 @@ public class CaptureSettingsPanel {
                 }
                 validation = "";
             } catch (IllegalArgumentException | IllegalStateException error) {
-                validation = I18n.format("guidenh.capture.invalid_value", error.getMessage());
+                validation = GuideLanguage.formatClient("guidenh.capture.invalid_value", error.getMessage());
             }
         }
     }
@@ -681,7 +686,7 @@ public class CaptureSettingsPanel {
             endEdit();
             return true;
         } catch (IllegalArgumentException | IllegalStateException | DateTimeException | ArithmeticException error) {
-            validation = I18n.format("guidenh.capture.invalid_value", error.getMessage());
+            validation = GuideLanguage.formatClient("guidenh.capture.invalid_value", error.getMessage());
             return false;
         }
     }

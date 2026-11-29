@@ -45,7 +45,7 @@ Start with the navigation panel, then search for the item, machine, or concept y
 
 If you are not sure where to begin, try opening the recommended pages on the home screen once they become available.
 
-After closing this welcome page, you can show it again by enabling **Welcome Popup** in the GuideNH configuration.
+To revisit this page, open the gear menu and select **Open welcome screen**.
 
 <Color color="#ffcc66">Tip:</Color> GuideNH usually splits content into multiple small, connected pages instead of turning everything into one overly long document.
 

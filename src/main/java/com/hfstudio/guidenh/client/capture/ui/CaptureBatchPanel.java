@@ -9,7 +9,6 @@ import java.util.Set;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
-import net.minecraft.client.resources.I18n;
 
 import org.lwjgl.input.Keyboard;
 
@@ -21,6 +20,7 @@ import com.hfstudio.guidenh.client.capture.api.CaptureBatchResult;
 import com.hfstudio.guidenh.client.capture.api.CaptureRect;
 import com.hfstudio.guidenh.client.capture.api.CaptureTargetDescriptor;
 import com.hfstudio.guidenh.client.capture.api.CaptureViewport;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.screen.GuideIconButton;
 
 public class CaptureBatchPanel {
@@ -143,7 +143,7 @@ public class CaptureBatchPanel {
         Gui.drawRect(0, 0, viewport.logicalWidth(), viewport.logicalHeight(), CaptureUiColors.DIM);
         Gui.drawRect(x, y, x + width, y + height, CaptureUiColors.SURFACE);
         minecraft.fontRenderer
-            .drawStringWithShadow(I18n.format("guidenh.capture.batch_title"), x + 8, y + 10, 0xFFFFFF);
+            .drawStringWithShadow(GuideLanguage.formatClient("guidenh.capture.batch_title"), x + 8, y + 10, 0xFFFFFF);
         close.xPosition = x + width - 28;
         close.yPosition = y + 3;
         refresh.xPosition = x + width - 54;
@@ -172,7 +172,7 @@ public class CaptureBatchPanel {
                 .drawStringWithShadow(name, x + 28, rowY + 6, target.available() ? 0xE0E7EE : 0x929DA8);
             CaptureBatchResult result = results.get(target.id());
             String status = result == null ? target.availability() : result.status();
-            String label = I18n.format("guidenh.capture.batch_status." + status);
+            String label = GuideLanguage.formatClient("guidenh.capture.batch_status." + status);
             minecraft.fontRenderer.drawStringWithShadow(
                 minecraft.fontRenderer.trimStringToWidth(label, 105),
                 x + width - 112,
@@ -190,12 +190,12 @@ public class CaptureBatchPanel {
         }
         CaptureBatchProgress progress = controller.progress();
         String summary = controller.busy()
-            ? I18n.format(
+            ? GuideLanguage.formatClient(
                 "guidenh.capture.batch_progress",
                 progress.completed(),
                 progress.total(),
-                I18n.format("guidenh.capture.batch_stage." + progress.stage()))
-            : I18n.format(
+                GuideLanguage.formatClient("guidenh.capture.batch_stage." + progress.stage()))
+            : GuideLanguage.formatClient(
                 "guidenh.capture.batch_selection",
                 selected.size(),
                 controller.catalog() == null ? 0
@@ -216,8 +216,12 @@ public class CaptureBatchPanel {
                     output -> output.status()
                         .equals("partial"))
                 .count();
-            summary = I18n
-                .format("guidenh.capture.batch_outputs", ready, partial, outputs.size() - ready - partial, summary);
+            summary = GuideLanguage.formatClient(
+                "guidenh.capture.batch_outputs",
+                ready,
+                partial,
+                outputs.size() - ready - partial,
+                summary);
         }
         minecraft.fontRenderer.drawStringWithShadow(
             minecraft.fontRenderer.trimStringToWidth(summary, width - 128),

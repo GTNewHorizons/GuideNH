@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
 
 import com.hfstudio.guidenh.client.capture.api.CaptureBatchContext;
@@ -20,6 +19,7 @@ import com.hfstudio.guidenh.client.capture.api.CaptureBatchReadiness;
 import com.hfstudio.guidenh.client.capture.api.CaptureRect;
 import com.hfstudio.guidenh.client.capture.api.CaptureScrollGeometry;
 import com.hfstudio.guidenh.client.capture.api.CaptureTargetDescriptor;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.integration.betterquesting.capture.BqCaptureCanvasTree.Node;
 import com.hfstudio.guidenh.mixins.late.compat.betterquesting.AccessorCaptureBqCanvas;
 import com.hfstudio.guidenh.mixins.late.compat.betterquesting.AccessorCaptureBqQuest;
@@ -73,7 +73,7 @@ public class BqPageBatchProvider implements CaptureBatchProvider {
                 "bq:chapters",
                 id(),
                 CaptureBatchOptions.PAGES,
-                I18n.format("guidenh.capture.bq.chapters"),
+                GuideLanguage.formatClient("guidenh.capture.bq.chapters"),
                 reason.isEmpty() ? "ready" : "unavailable",
                 reason,
                 Map.of("kind", "index")));
@@ -333,7 +333,7 @@ public class BqPageBatchProvider implements CaptureBatchProvider {
                                 target.providerId(),
                                 target.scope(),
                                 target.label() + " · "
-                                    + I18n.format("guidenh.capture.bq." + role)
+                                    + GuideLanguage.formatClient("guidenh.capture.bq." + role)
                                     + " ["
                                     + left
                                     + ", "

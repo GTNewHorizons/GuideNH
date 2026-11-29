@@ -8,17 +8,29 @@ import net.minecraft.client.resources.IResourcePack;
 import net.minecraft.client.resources.SimpleReloadableResourceManager;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.hfstudio.guidenh.guide.internal.datadriven.DataDrivenGuideLoader;
+
 import cpw.mods.fml.common.FMLLog;
 
 @Mixin(SimpleReloadableResourceManager.class)
-public abstract class MixinResourcePackReload {
+public abstract class MixinResourcePackReload implements DataDrivenGuideLoader.OrderedResourcePacks {
+
+    @Unique
+    private List<IResourcePack> guidenh$orderedResourcePacks = List.of();
+
+    @Override
+    public List<IResourcePack> guidenh$getOrderedResourcePacks() {
+        return guidenh$orderedResourcePacks;
+    }
 
     @Inject(method = "reloadResources", at = @At("HEAD"))
     private void guidenh$closeResourcePackArchives(List<IResourcePack> packs, CallbackInfo ci) {
+        guidenh$orderedResourcePacks = List.copyOf(packs);
         for (IResourcePack pack : packs) {
             if (pack instanceof FileResourcePack archive) {
                 try {

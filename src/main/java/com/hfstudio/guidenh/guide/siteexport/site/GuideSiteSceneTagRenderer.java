@@ -692,7 +692,7 @@ public class GuideSiteSceneTagRenderer implements GuideSiteHtmlCompiler.SceneTag
         String textKey = readOptional(flowElement, "textKey");
         if (textKey != null && !textKey.trim()
             .isEmpty()) {
-            String localized = GuideLanguageIndex.getValue(LangUtil.getCurrentLanguage(), textKey.trim());
+            String localized = GuideLanguageIndex.getValue(LangUtil.getMinecraftLanguage(), textKey.trim());
             if (localized != null && !localized.isEmpty()) {
                 return localized;
             }

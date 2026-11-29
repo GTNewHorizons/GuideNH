@@ -13,10 +13,8 @@ import net.minecraft.client.gui.GuiConfirmOpenLink;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiYesNoCallback;
 import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.StatCollector;
 
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.input.Keyboard;
@@ -47,6 +45,7 @@ import com.hfstudio.guidenh.guide.internal.GuideRegistry;
 import com.hfstudio.guidenh.guide.internal.GuideScreen;
 import com.hfstudio.guidenh.guide.internal.MutableGuide;
 import com.hfstudio.guidenh.guide.internal.host.LytHost;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.recipe.NeiItemTooltip;
 import com.hfstudio.guidenh.guide.internal.screen.GuideIconButton;
 import com.hfstudio.guidenh.guide.internal.tooltip.GuideItemTooltipLines;
@@ -218,7 +217,7 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
 
         drawCenteredString(
             fontRendererObj,
-            StatCollector.translateToLocal("guidenh.welcome.title"),
+            GuideLanguage.text("guidenh.welcome.title"),
             width / 2,
             panelY + 10,
             ColorUtils.TEXT.getColor());
@@ -234,7 +233,7 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
 
         drawCenteredString(
             fontRendererObj,
-            StatCollector.translateToLocal("guidenh.welcome.close_hint"),
+            GuideLanguage.text("guidenh.welcome.close_hint"),
             width / 2,
             panelBottom - 14,
             ColorUtils.ARGB_FFB8C0CC.getColor());
@@ -436,7 +435,7 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
         if (document == null) {
             drawCenteredString(
                 fontRendererObj,
-                I18n.format("gui.done"),
+                GuideLanguage.formatClient("gui.done"),
                 width / 2,
                 documentTop(),
                 ColorUtils.TEXT_MUTED.getColor());

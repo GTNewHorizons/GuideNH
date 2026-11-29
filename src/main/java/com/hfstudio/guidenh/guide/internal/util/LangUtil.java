@@ -8,6 +8,8 @@ import net.minecraft.util.ResourceLocation;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
+
 public class LangUtil {
 
     public static final String ENGLISH_LANGUAGE = "en_us";
@@ -25,8 +27,13 @@ public class LangUtil {
     }
 
     public static String getCurrentLanguage() {
+        String language = GuideLanguage.getOverride();
+        return language.isEmpty() ? getMinecraftLanguage() : language;
+    }
+
+    public static String getMinecraftLanguage() {
         var client = Minecraft.getMinecraft();
-        if (client != null && client.gameSettings != null) {
+        if (client != null && client.gameSettings != null && isLanguageCode(client.gameSettings.language)) {
             return normalizeLanguage(client.gameSettings.language);
         }
         return ENGLISH_LANGUAGE;

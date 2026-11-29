@@ -14,7 +14,6 @@ import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.client.resources.IReloadableResourceManager;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
@@ -101,6 +100,7 @@ import com.hfstudio.guidenh.client.capture.ui.CaptureOverlayActions;
 import com.hfstudio.guidenh.client.hotkey.OpenGuiCaptureHotkey;
 import com.hfstudio.guidenh.config.CaptureConfig;
 import com.hfstudio.guidenh.config.ModConfig;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.integration.capture.ClientGuiBatchProvider;
 import com.hfstudio.guidenh.integration.capture.ItemGuiBatchProvider;
 import com.hfstudio.guidenh.integration.capture.VanillaCaptureGeometryProvider;
@@ -529,7 +529,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
         if (highResolutionCompletion != null) highResolutionCompletion.completeExceptionally(error);
         releaseHighResolution();
         if (batch != null && batch.busy()) batch.captureUnavailable(error.getMessage());
-        session.notify(I18n.format("guidenh.capture.failed", error.getMessage()));
+        session.notify(GuideLanguage.formatClient("guidenh.capture.failed", error.getMessage()));
         frameRequested = false;
     }
 
@@ -1168,7 +1168,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                         highResolution = null;
                         tileSource.close();
                     } else session.notify(
-                        I18n.format(
+                        GuideLanguage.formatClient(
                             "guidenh.capture.rendering_tiles",
                             highResolution.completedTiles(),
                             highResolution.tileCount()));
@@ -1269,7 +1269,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
             discardedHud.close();
             pipeline.close();
         } catch (RuntimeException error) {
-            session.notify(I18n.format("guidenh.capture.failed", error.getMessage()));
+            session.notify(GuideLanguage.formatClient("guidenh.capture.failed", error.getMessage()));
         }
         discardPendingFrame();
         frozenLayers.close();
@@ -1362,7 +1362,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                     .width() || output.height()
                         > composition.size()
                             .height())) {
-                throw new IllegalArgumentException(I18n.format("guidenh.capture.no_high_resolution"));
+                throw new IllegalArgumentException(GuideLanguage.formatClient("guidenh.capture.no_high_resolution"));
             }
             recordingPreference = session.previewIdentity()
                 .requestedBackend();
@@ -1377,7 +1377,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
             schedule.cancel();
             schedule = null;
             session.keepOpenAfterSave(false);
-            session.notify(I18n.format("guidenh.capture.schedule_cancelled"));
+            session.notify(GuideLanguage.formatClient("guidenh.capture.schedule_cancelled"));
             return;
         }
         if (!session.canSave()) return;
@@ -1404,8 +1404,9 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
             return;
         }
         if (!schedule.due(now)) {
-            if (!session.busy()) session
-                .notify(I18n.format("guidenh.capture.countdown", schedule.secondsUntil(now), schedule.remaining()));
+            if (!session.busy()) session.notify(
+                GuideLanguage
+                    .formatClient("guidenh.capture.countdown", schedule.secondsUntil(now), schedule.remaining()));
             return;
         }
         boolean available = sourceVisible && Display.isActive() && Display.isVisible();
@@ -1414,7 +1415,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                 .config().unavailablePolicy;
             if (policy.equals("skip")) schedule.consumed(now);
             else if (policy.equals("stop")) schedule.cancel();
-            else session.notify(I18n.format("guidenh.capture.schedule_waiting"));
+            else session.notify(GuideLanguage.formatClient("guidenh.capture.schedule_waiting"));
             return;
         }
         if (!session.canSave()) return;
@@ -1436,7 +1437,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
         CaptureRecording recording = session.recording();
         if (recording != null && !recording.finished()) {
             if (!recording.paused()) session.pauseRecording();
-            session.notify(I18n.format("guidenh.capture.target_changed"));
+            session.notify(GuideLanguage.formatClient("guidenh.capture.target_changed"));
         } else if (schedule == null) close();
     }
 
@@ -1535,7 +1536,7 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                 return highResolutionCompletion;
             }
             if (quality.equals("strict"))
-                throw new IllegalArgumentException(I18n.format("guidenh.capture.no_high_resolution"));
+                throw new IllegalArgumentException(GuideLanguage.formatClient("guidenh.capture.no_high_resolution"));
         }
         session.outputQuality(enlarged ? "resampled" : "native");
         return exporter.submit(request, frame, "png");
@@ -1641,7 +1642,8 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
                             .width() || size.height()
                                 > composition.size()
                                     .height())) {
-                        throw new IllegalArgumentException(I18n.format("guidenh.capture.no_high_resolution"));
+                        throw new IllegalArgumentException(
+                            GuideLanguage.formatClient("guidenh.capture.no_high_resolution"));
                     }
                     CaptureRecording created = new CaptureRecording(request, options.recording(), System.nanoTime());
                     try {

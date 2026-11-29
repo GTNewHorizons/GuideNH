@@ -6,13 +6,13 @@ import java.util.List;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.StatCollector;
 
 import org.jetbrains.annotations.Nullable;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import com.hfstudio.guidenh.guide.Guide;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.resource.GuideResourceAccess;
 
 public class MediaWikiSpecialContributors {
@@ -67,7 +67,7 @@ public class MediaWikiSpecialContributors {
             .isEmpty()) {
             return "";
         }
-        String translated = StatCollector.translateToLocal(key);
+        String translated = GuideLanguage.text(key);
         return translated != null && !translated.equals(key) ? translated : key;
     }
 

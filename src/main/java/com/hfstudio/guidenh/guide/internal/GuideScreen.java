@@ -55,6 +55,7 @@ import com.hfstudio.guidenh.client.command.GuideNhClientBridgeController;
 import com.hfstudio.guidenh.client.gui.StandaloneContainerScreen;
 import com.hfstudio.guidenh.client.hotkey.GuidePageHistoryHotkey;
 import com.hfstudio.guidenh.client.hotkey.OpenGuideHotkey;
+import com.hfstudio.guidenh.config.GuideLanguageConfig;
 import com.hfstudio.guidenh.config.ModConfig;
 import com.hfstudio.guidenh.guide.Guide;
 import com.hfstudio.guidenh.guide.GuideAnchor;
@@ -92,6 +93,7 @@ import com.hfstudio.guidenh.guide.document.interaction.InteractiveElement;
 import com.hfstudio.guidenh.guide.document.interaction.ItemTooltip;
 import com.hfstudio.guidenh.guide.document.interaction.TextTooltip;
 import com.hfstudio.guidenh.guide.editor.GuideEditorActionContribution;
+import com.hfstudio.guidenh.guide.editor.SceneEditorIcon;
 import com.hfstudio.guidenh.guide.indices.CategoryIndex;
 import com.hfstudio.guidenh.guide.indices.PageIndex;
 import com.hfstudio.guidenh.guide.internal.compile.CompileWorker;
@@ -133,14 +135,17 @@ import com.hfstudio.guidenh.guide.internal.host.LytHost;
 import com.hfstudio.guidenh.guide.internal.host.NavigationState;
 import com.hfstudio.guidenh.guide.internal.input.GuideKeyBindingSupport;
 import com.hfstudio.guidenh.guide.internal.item.RegionWandExporter;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.markdown.CodeBlockClipboardService;
 import com.hfstudio.guidenh.guide.internal.recipe.NeiItemTooltip;
 import com.hfstudio.guidenh.guide.internal.screen.GuideIconButton;
+import com.hfstudio.guidenh.guide.internal.screen.GuideLanguageScreen;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavBar;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavBar.ContextTarget;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavBar.ExpansionChange;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavBarState;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavProjection;
+import com.hfstudio.guidenh.guide.internal.screen.GuideSettingsScreen;
 import com.hfstudio.guidenh.guide.internal.search.GuideFluidLinksPage;
 import com.hfstudio.guidenh.guide.internal.search.GuideItemLinksPage;
 import com.hfstudio.guidenh.guide.internal.search.GuideSearchPage;
@@ -259,7 +264,16 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
     private boolean draggingDocument = false;
     private int dragLastMouseY = 0;
 
-    private GuideIconButton btnSearch, btnHomePage, btnBack, btnForward, btnFullWidth, btnClose;
+    private static final SceneEditorIcon SETTINGS_ICON = new SceneEditorIcon(
+        new ResourceLocation("guidenh", "textures/guide/settings.png"),
+        16,
+        16,
+        0,
+        0,
+        16,
+        16);
+
+    private GuideIconButton btnSearch, btnHomePage, btnBack, btnForward, btnFullWidth, btnSettings, btnClose;
     private GuideIconButton btnGuideEditorReference;
     private GuideIconButton btnGuideEditorToggle, btnGuideEditorAutosave, btnGuideEditorSave, btnGuideEditorLayoutSplit,
         btnGuideEditorLayoutEditorOnly, btnGuideEditorLayoutPreviewOnly, btnGuideEditorAdvancedToggle;
@@ -657,7 +671,16 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
             && OpenGuideHotkey.isKeyHeld();
         GuideSoundPlayback.stopAll();
         mc.displayGuiScreen(screen);
-        showWelcomeIfNeeded(screen);
+        if (ModConfig.ui.welcomePopupEnabled) {
+            screen.prepareForTemporaryScreenChange();
+            mc.displayGuiScreen(
+                new GuideLanguageScreen(
+                    screen,
+                    GuideLanguage.getOverride(),
+                    GuidebookText.GuideLanguageContinue,
+                    screen::finishFirstOpen,
+                    () -> screen.finishFirstOpen(GuideLanguage.getOverride())));
+        }
     }
 
     private static void closeActiveContainerBeforeOpening(Minecraft minecraft) {
@@ -668,11 +691,13 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
         minecraft.thePlayer.closeScreen();
     }
 
-    private static void showWelcomeIfNeeded(GuiScreen parent) {
-        if (!ModConfig.ui.welcomePopupEnabled) {
-            return;
-        }
+    private void finishFirstOpen(String language) {
+        applyGuideLanguage(language);
+        mc.displayGuiScreen(this);
+        openWelcome();
+    }
 
+    private void openWelcome() {
         GuideWelcomeContent.LoadedContent content = GuideWelcomeContent.load();
         if (content.source()
             .trim()
@@ -680,8 +705,8 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
             return;
         }
 
-        Minecraft.getMinecraft()
-            .displayGuiScreen(new GuideWelcomeScreen(parent, content));
+        prepareForTemporaryScreenChange();
+        mc.displayGuiScreen(new GuideWelcomeScreen(this, content));
     }
 
     private static GuideScreenViewState contentState(ResourceLocation guideId, @Nullable PageAnchor anchor) {
@@ -2512,6 +2537,17 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
             getRightToolbarButtonX(isSearchPage() ? 2 : 4),
             btnY,
             fullWidth ? GuideIconButton.Role.CLOSE_FULL_WIDTH_VIEW : GuideIconButton.Role.OPEN_FULL_WIDTH_VIEW);
+        if (localGuide == null) {
+            int settingsX = getRightToolbarButtonX(getRightToolbarButtonCount() - 2);
+            String tooltip = GuidebookText.GuideSettingsTitle.text();
+            if (btnSettings == null) {
+                btnSettings = new GuideIconButton(6, settingsX, btnY, SETTINGS_ICON, tooltip);
+            } else {
+                btnSettings.xPosition = settingsX;
+                btnSettings.yPosition = btnY;
+                btnSettings.setCustomTooltip(tooltip);
+            }
+        }
         btnClose = reuseToolbarButton(
             btnClose,
             0,
@@ -2524,6 +2560,7 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
         this.buttonList.add(btnBack);
         this.buttonList.add(btnForward);
         this.buttonList.add(btnFullWidth);
+        if (btnSettings != null) this.buttonList.add(btnSettings);
         this.buttonList.add(btnClose);
         updateToolbarButtonState();
     }
@@ -2687,6 +2724,11 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
     protected void actionPerformed(GuiButton btn) {
         if (btn == btnClose) {
             close();
+        } else if (btn == btnSettings) {
+            confirmGuideEditorDirtyBefore(() -> {
+                prepareForTemporaryScreenChange();
+                mc.displayGuiScreen(new GuideSettingsScreen(this));
+            });
         } else if (btn == btnBack) {
             navigateBackInHistory();
         } else if (btn == btnForward) {
@@ -2741,9 +2783,7 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
                 GuideEditorReferenceScreen reference = new GuideEditorReferenceScreen(
                     this,
                     referenceGuide,
-                    mc.getLanguageManager()
-                        .getCurrentLanguage()
-                        .getLanguageCode());
+                    LangUtil.getCurrentLanguage());
                 guideEditorSkipNextInitDraftReload = true;
                 prepareForTemporaryScreenChange();
                 mc.displayGuiScreen(reference);
@@ -2765,6 +2805,36 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
         } else if (btn != null && btn.id >= 2000) {
             handleGuideEditorActionButton(btn.id - 2000);
         }
+    }
+
+    public void applyGuideLanguage(String language) {
+        if (!language.equals(GuideLanguage.getOverride())) {
+            GuideScreenViewState state = captureCurrentViewState();
+            GuideLanguageConfig.language = language;
+            GuideLightweightReloadService.reloadGuides(mc.getResourceManager());
+            GuideLanguageConfig.save();
+            applyRoute(state.route());
+            refreshNavigationTemplateRows();
+            pendingRestoreViewState = state;
+            homePageContextMenu = null;
+            document = null;
+            loadCurrentPage();
+            rebuildToolbar();
+        }
+    }
+
+    public void applyGuideSettings(GuideSettingsScreen.Settings settings, boolean showWelcome) {
+        ModConfig.ui.contentZoom = settings.zoom();
+        ModConfig.ui.fullWidthNarrowReadingMarginRatio = settings.margin();
+        ModConfig.ui.guideNavigationPinned = settings.pinned();
+        ModConfig.ui.guideNavigationWidth = settings.navigationWidth();
+        ModConfig.save();
+        navBar.setPinned(settings.pinned());
+        layoutDocument = null;
+        lastLayoutWidth = -1;
+        invalidateScrollbarOutline();
+        mc.displayGuiScreen(this);
+        if (showWelcome) openWelcome();
     }
 
     public void navigateBackFromHotkey() {
@@ -7669,7 +7739,8 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
     }
 
     private int getRightToolbarButtonCount() {
-        return isSearchPage() ? 4 : 6;
+        int buttons = isSearchPage() ? 4 : 6;
+        return localGuide == null ? buttons + 1 : buttons;
     }
 
     private int getRightToolbarButtonX(int index) {

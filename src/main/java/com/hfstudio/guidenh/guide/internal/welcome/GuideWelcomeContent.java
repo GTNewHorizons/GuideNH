@@ -25,10 +25,10 @@ public class GuideWelcomeContent {
         String language = LangUtil.normalizeLanguage(LangUtil.getCurrentLanguage());
         LoadedContent content = load(localizedResource(language), language);
         if (content == null && !LangUtil.ENGLISH_LANGUAGE.equals(language)) {
-            content = load(localizedResource(LangUtil.ENGLISH_LANGUAGE), LangUtil.ENGLISH_LANGUAGE);
+            content = load(localizedResource(LangUtil.ENGLISH_LANGUAGE), language);
         }
         if (content == null) {
-            content = load(FALLBACK_RESOURCE, LangUtil.ENGLISH_LANGUAGE);
+            content = load(FALLBACK_RESOURCE, language);
         }
         if (content != null) {
             return content;

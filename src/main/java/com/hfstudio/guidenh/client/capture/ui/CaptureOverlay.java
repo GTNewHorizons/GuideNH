@@ -10,7 +10,6 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.resources.I18n;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -31,6 +30,7 @@ import com.hfstudio.guidenh.client.capture.geometry.CaptureGeometryIndex;
 import com.hfstudio.guidenh.client.capture.session.CaptureSession;
 import com.hfstudio.guidenh.config.ModConfig;
 import com.hfstudio.guidenh.guide.editor.SceneEditorIcon;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 
 public class CaptureOverlay implements AutoCloseable {
 
@@ -323,10 +323,10 @@ public class CaptureOverlay implements AutoCloseable {
                 viewport);
         }
         String status = session.message()
-            .isEmpty() ? I18n.format("guidenh.capture.hint") : session.message();
+            .isEmpty() ? GuideLanguage.formatClient("guidenh.capture.hint") : session.message();
         if (session.recording() != null && !session.recording()
             .finished()) {
-            status = I18n.format(
+            status = GuideLanguage.formatClient(
                 session.recording()
                     .paused() ? "guidenh.capture.recording_paused" : "guidenh.capture.recording_status",
                 session.recording()
@@ -392,7 +392,7 @@ public class CaptureOverlay implements AutoCloseable {
                 request);
         } catch (IllegalArgumentException error) {
             minecraft.fontRenderer.drawSplitString(
-                I18n.format("guidenh.capture.invalid_composition"),
+                GuideLanguage.formatClient("guidenh.capture.invalid_composition"),
                 (int) compositionBounds.x() + 6,
                 27,
                 width - 12,
@@ -488,7 +488,8 @@ public class CaptureOverlay implements AutoCloseable {
                             try {
                                 control.activate();
                             } catch (IllegalArgumentException error) {
-                                session.notify(I18n.format("guidenh.capture.failed", error.getMessage()));
+                                session
+                                    .notify(GuideLanguage.formatClient("guidenh.capture.failed", error.getMessage()));
                             }
                             break;
                         }
@@ -626,7 +627,7 @@ public class CaptureOverlay implements AutoCloseable {
         try {
             saveAction.run();
         } catch (IllegalArgumentException error) {
-            session.notify(I18n.format("guidenh.capture.failed", error.getMessage()));
+            session.notify(GuideLanguage.formatClient("guidenh.capture.failed", error.getMessage()));
         }
     }
 
@@ -639,7 +640,7 @@ public class CaptureOverlay implements AutoCloseable {
             Desktop.getDesktop()
                 .open(directory.toFile());
         } catch (IOException error) {
-            session.notify(I18n.format("guidenh.capture.failed", error.getMessage()));
+            session.notify(GuideLanguage.formatClient("guidenh.capture.failed", error.getMessage()));
         }
     }
 
