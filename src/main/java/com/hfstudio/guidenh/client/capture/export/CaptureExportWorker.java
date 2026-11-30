@@ -7,10 +7,8 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -21,6 +19,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Supplier;
 
 import com.google.gson.GsonBuilder;
+import com.hfstudio.guidenh.client.capture.CaptureCleanup;
+import com.hfstudio.guidenh.client.capture.CaptureRegistry;
 import com.hfstudio.guidenh.client.capture.api.CaptureAnimationExporter;
 import com.hfstudio.guidenh.client.capture.api.CaptureAnimationWriter;
 import com.hfstudio.guidenh.client.capture.api.CaptureBatchManifest;
@@ -29,15 +29,19 @@ import com.hfstudio.guidenh.client.capture.api.CaptureBatchOutput;
 import com.hfstudio.guidenh.client.capture.api.CaptureExportRequest;
 import com.hfstudio.guidenh.client.capture.api.CaptureExporter;
 import com.hfstudio.guidenh.client.capture.api.CaptureFrame;
+import com.hfstudio.guidenh.client.capture.api.CaptureMemoryAccount;
+import com.hfstudio.guidenh.client.capture.api.CaptureMemoryReservation;
 import com.hfstudio.guidenh.client.capture.api.CaptureOutputArtifact;
+import com.hfstudio.guidenh.client.capture.api.CaptureOutputSize;
 import com.hfstudio.guidenh.client.capture.api.CaptureRecordedFrame;
+import com.hfstudio.guidenh.client.capture.api.CaptureRowExporter;
 import com.hfstudio.guidenh.client.capture.api.CaptureRows;
 import com.hfstudio.guidenh.client.capture.recording.CaptureRecording;
 
 public class CaptureExportWorker implements AutoCloseable {
 
-    private final Map<String, CaptureExporter> exporters = new LinkedHashMap<>();
-    private final Map<String, CaptureAnimationExporter> animationExporters = new LinkedHashMap<>();
+    private final CaptureRegistry registry;
+    private final CaptureMemoryAccount memory;
     private final Set<CaptureExportTask<?>> tasks = ConcurrentHashMap.newKeySet();
     private final ExecutorService executor = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "GuideNH GUI export");
@@ -46,14 +50,28 @@ public class CaptureExportWorker implements AutoCloseable {
     });
 
     public CaptureExportWorker() {
-        register(new PngCaptureExporter());
-        registerAnimation(new GifCaptureExporter());
-        registerAnimation(new PngSequenceCaptureExporter("frames"));
-        registerAnimation(new PngSequenceCaptureExporter("sprites"));
+        this(new CaptureRegistry());
+    }
+
+    public CaptureExportWorker(CaptureRegistry registry) {
+        this(registry, null);
+    }
+
+    public CaptureExportWorker(CaptureRegistry registry, CaptureMemoryAccount memory) {
+        this.registry = Objects.requireNonNull(registry);
+        this.memory = memory;
+        if (!registry.formats()
+            .contains("png")) register(new PngCaptureExporter());
+        if (!registry.formats()
+            .contains("gif")) registerAnimation(new GifCaptureExporter());
+        if (!registry.formats()
+            .contains("frames")) registerAnimation(new PngSequenceCaptureExporter("frames"));
+        if (!registry.formats()
+            .contains("sprites")) registerAnimation(new PngSequenceCaptureExporter("sprites"));
     }
 
     public void register(CaptureExporter exporter) {
-        exporters.put(exporter.format(), exporter);
+        registry.registerExporter(exporter);
     }
 
     public int pendingTasks() {
@@ -61,7 +79,7 @@ public class CaptureExportWorker implements AutoCloseable {
     }
 
     public void registerAnimation(CaptureAnimationExporter exporter) {
-        animationExporters.put(exporter.format(), exporter);
+        registry.registerAnimationExporter(exporter);
     }
 
     public CompletableFuture<Path> writeManifest(CaptureBatchManifest manifest, Path directory) {
@@ -71,7 +89,7 @@ public class CaptureExportWorker implements AutoCloseable {
     public CompletableFuture<Path> writeManifest(CaptureBatchManifest manifest, Path directory, long remainingBytes) {
         return submitTask(() -> {
             Path temporary = null;
-            try {
+            try (CaptureMemoryReservation workspace = new CaptureMemoryReservation(memory, 65536)) {
                 temporary = Files.createTempFile(directory, ".guidenh_manifest_", ".part");
                 try (Writer writer = new OutputStreamWriter(
                     new CaptureBudgetOutputStream(Files.newOutputStream(temporary), remainingBytes),
@@ -99,9 +117,23 @@ public class CaptureExportWorker implements AutoCloseable {
 
     public CompletableFuture<List<CaptureBatchOutput>> compose(CaptureBatchManifest manifest,
         CaptureBatchOptions options, Path directory, long remainingBytes) {
+        CaptureAnimationExporter pageEncoder = options.layout()
+            .pageRecording() == null ? null
+                : registry.animationExporter(
+                    options.layout()
+                        .pageRecording()
+                        .format());
+        if (!options.layout()
+            .contactSheet()
+            && !options.layout()
+                .scrollImages()
+            && pageEncoder == null) return CompletableFuture.completedFuture(List.of());
         return submitTask(() -> {
-            try {
-                return CaptureBatchCompositor.compose(manifest, options, directory, remainingBytes);
+            long available = memory == null ? options.memoryBudgetBytes()
+                : Math.min(options.memoryBudgetBytes(), memory.available());
+            CaptureBatchOptions bounded = options.withMemoryBudget(available);
+            try (CaptureMemoryReservation workspace = new CaptureMemoryReservation(memory, available)) {
+                return CaptureBatchCompositor.compose(manifest, bounded, directory, remainingBytes, pageEncoder);
             } catch (IOException error) {
                 throw new UncheckedIOException(error);
             }
@@ -109,25 +141,52 @@ public class CaptureExportWorker implements AutoCloseable {
     }
 
     public void startRecording(CaptureRecording recording) {
-        CaptureAnimationExporter exporter = animationExporters.get(
+        CaptureAnimationExporter exporter = registry.animationExporter(
             recording.options()
                 .format());
-        if (exporter == null) throw new IllegalArgumentException(
-            "Unknown animation format: " + recording.options()
-                .format());
-        recording.completion(submitTask(() -> {
-            try {
-                return exportRecording(recording, exporter);
-            } catch (IOException error) {
-                throw new UncheckedIOException(error);
-            } catch (InterruptedException error) {
-                Thread.currentThread()
-                    .interrupt();
-                throw new CancellationException("Recording cancelled");
-            } finally {
-                recording.close();
-            }
-        }, recording::close));
+        recording.memoryAccount(memory);
+        long bytes = exporter.workspaceBytes(recording.request(), recording.options(), outputSize(recording.request()));
+        if (bytes > recording.options()
+            .memoryBudgetBytes())
+            throw new IllegalArgumentException("The animation workspace exceeds its memory allowance");
+        CaptureMemoryReservation workspace = new CaptureMemoryReservation(memory, bytes);
+        try {
+            recording.completion(submitTask(() -> {
+                try (workspace) {
+                    try {
+                        return exportRecording(recording, exporter);
+                    } finally {
+                        recording.close();
+                    }
+                } catch (IOException error) {
+                    throw new UncheckedIOException(error);
+                } catch (InterruptedException error) {
+                    Thread.currentThread()
+                        .interrupt();
+                    throw new CancellationException("Recording cancelled");
+                }
+            }, () -> {
+                CaptureCleanup cleanup = new CaptureCleanup();
+                cleanup.close(recording);
+                cleanup.close(workspace);
+                cleanup.rethrow();
+            }));
+        } catch (RuntimeException | Error failure) {
+            CaptureCleanup cleanup = new CaptureCleanup(failure);
+            cleanup.close(workspace);
+            throw failure;
+        }
+    }
+
+    private static CaptureOutputSize outputSize(CaptureExportRequest request) {
+        CaptureComposition composition = CaptureRowComposer.compose(request);
+        return request.options()
+            .resolution()
+            .resolve(
+                composition.size()
+                    .width(),
+                composition.size()
+                    .height());
     }
 
     private CaptureOutputArtifact exportRecording(CaptureRecording recording, CaptureAnimationExporter exporter)
@@ -163,12 +222,7 @@ public class CaptureExportWorker implements AutoCloseable {
                 artifact.frameCount(),
                 artifact.byteSize());
         } finally {
-            if (Files.exists(temporary)) {
-                try (var paths = Files.walk(temporary)) {
-                    for (Path path : paths.sorted(Comparator.reverseOrder())
-                        .toList()) Files.deleteIfExists(path);
-                }
-            }
+            CaptureTemporaryFiles.remove(temporary);
         }
     }
 
@@ -178,20 +232,36 @@ public class CaptureExportWorker implements AutoCloseable {
 
     public CompletableFuture<CaptureOutputArtifact> submitRows(CaptureExportRequest request, CaptureRows rows,
         long timestampNanos) {
+        CaptureExporter encoder = registry.exporter(
+            request.options()
+                .format());
+        if (!(encoder instanceof CaptureRowExporter rowEncoder)) throw new IllegalArgumentException(
+            "This capture format does not support row streaming: " + encoder.format());
+        return submitRows(request, rows, timestampNanos, rowEncoder);
+    }
+
+    public CompletableFuture<CaptureOutputArtifact> submitRows(CaptureExportRequest request, CaptureRows rows,
+        long timestampNanos, CaptureRowExporter encoder) {
+        Objects.requireNonNull(encoder);
         return submitTask(() -> {
             Path temporary = null;
-            try (rows) {
+            try (rows;
+                CaptureMemoryReservation workspace = new CaptureMemoryReservation(
+                    memory,
+                    encoder.workspaceBytes(request, rows.size()))) {
                 Path directory = request.options()
                     .outputDirectory();
                 boolean separate = request.options()
                     .layout()
                     .separateRegions();
-                Path target = CaptureOutputPaths.next(directory, request.sourceId(), separate ? "regions" : "png");
+                Path target = CaptureOutputPaths
+                    .next(directory, request.sourceId(), separate ? "regions" : encoder.format());
                 temporary = separate ? Files.createTempDirectory(directory, ".guidenh_regions_")
                     : Files.createTempFile(directory, ".guidenh_capture_", ".part");
                 CaptureOutputArtifact artifact = separate
-                    ? CaptureRegionExporter.export(request, rows, temporary, timestampNanos)
-                    : new PngCaptureExporter().exportRows(request, rows, temporary);
+                    ? CaptureRegionExporter
+                        .export(request, rows, temporary, timestampNanos, encoder.format(), encoder::exportRows)
+                    : encoder.exportRows(request, rows, temporary);
                 publish(temporary, target);
                 return new CaptureOutputArtifact(
                     target,
@@ -222,11 +292,19 @@ public class CaptureExportWorker implements AutoCloseable {
 
     public CompletableFuture<CaptureOutputArtifact> submit(CaptureExportRequest request, CaptureFrame frame,
         String format) {
-        CaptureExporter exporter = exporters.get(format);
-        if (exporter == null) throw new IllegalArgumentException("Unknown capture format: " + format);
-        CaptureFrame owned = frame.retain();
+        return submit(request, frame, registry.exporter(format));
+    }
+
+    public CompletableFuture<CaptureOutputArtifact> submit(CaptureExportRequest request, CaptureFrame frame,
+        CaptureExporter exporter) {
+        Objects.requireNonNull(exporter);
+        CaptureFrame owned = frame.account(memory)
+            .retain();
         return submitTask(() -> {
-            try (owned) {
+            try (owned;
+                CaptureMemoryReservation workspace = new CaptureMemoryReservation(
+                    memory,
+                    exporter.workspaceBytes(request, outputSize(request)))) {
                 return export(request, owned, exporter);
             } catch (IOException error) {
                 throw new UncheckedIOException(error);
@@ -238,19 +316,36 @@ public class CaptureExportWorker implements AutoCloseable {
         throws IOException {
         Path directory = request.options()
             .outputDirectory();
-        boolean separate = exporter.format()
-            .equals("png")
-            && request.options()
-                .layout()
-                .separateRegions();
+        boolean separate = request.options()
+            .layout()
+            .separateRegions();
         Path target = CaptureOutputPaths.next(directory, request.sourceId(), separate ? "regions" : exporter.format());
         Path temporary = separate ? Files.createTempDirectory(directory, ".guidenh_regions_")
             : Files.createTempFile(directory, ".guidenh_capture_", ".part");
         try {
-            CaptureOutputArtifact artifact = separate
-                ? CaptureRegionExporter
-                    .export(request, new CaptureRowComposer(request, frame), temporary, frame.timestampNanos())
-                : exporter.export(request, frame, temporary);
+            CaptureOutputArtifact artifact;
+            if (!separate) artifact = exporter.export(request, frame, temporary);
+            else if (exporter instanceof CaptureRowExporter rowEncoder) {
+                try (CaptureRows rows = new CaptureRowComposer(request, frame)) {
+                    artifact = CaptureRegionExporter.export(
+                        request,
+                        rows,
+                        temporary,
+                        frame.timestampNanos(),
+                        exporter.format(),
+                        rowEncoder::exportRows);
+                }
+            } else {
+                try (CaptureRows rows = new CaptureRowComposer(request, frame)) {
+                    artifact = CaptureRegionExporter.export(
+                        request,
+                        rows,
+                        temporary,
+                        frame.timestampNanos(),
+                        exporter.format(),
+                        (bounded, selected, targetFile) -> exporter.export(bounded, frame, targetFile));
+                }
+            }
             publish(temporary, target);
             return new CaptureOutputArtifact(
                 target,
@@ -265,11 +360,7 @@ public class CaptureExportWorker implements AutoCloseable {
     }
 
     private static void removeTemporary(Path temporary) throws IOException {
-        if (!Files.exists(temporary)) return;
-        try (var paths = Files.walk(temporary)) {
-            for (Path path : paths.sorted(Comparator.reverseOrder())
-                .toList()) Files.deleteIfExists(path);
-        }
+        CaptureTemporaryFiles.remove(temporary);
     }
 
     private static void publish(Path temporary, Path target) throws IOException {

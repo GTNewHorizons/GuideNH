@@ -12,6 +12,7 @@ import org.lwjgl.opengl.GL11;
 
 import com.hfstudio.guidenh.client.capture.api.CaptureAlphaMode;
 import com.hfstudio.guidenh.client.capture.api.CaptureFrame;
+import com.hfstudio.guidenh.client.capture.api.CaptureMemoryAccount;
 import com.hfstudio.guidenh.client.capture.api.CapturePixelReader;
 import com.hfstudio.guidenh.client.capture.api.CaptureReadback;
 import com.hfstudio.guidenh.client.capture.api.CaptureRect;
@@ -24,6 +25,16 @@ public class GuiTileCaptureSource implements AutoCloseable {
     public static final int GUARD = 2;
     private Framebuffer framebuffer;
     private boolean drawing;
+    private final CaptureMemoryAccount memory;
+    private CaptureFramebufferResources.Allocation allocation;
+
+    public GuiTileCaptureSource() {
+        this(null);
+    }
+
+    public GuiTileCaptureSource(CaptureMemoryAccount memory) {
+        this.memory = memory;
+    }
 
     public boolean drawing() {
         return drawing;
@@ -34,6 +45,8 @@ public class GuiTileCaptureSource implements AutoCloseable {
     }
 
     public int tileLimit(int requested, long memoryBudget) {
+        if (requested < 1 || memoryBudget < 1)
+            throw new IllegalArgumentException("Capture tile dimensions and memory allowance must be positive");
         IntBuffer dimensions = BufferUtils.createIntBuffer(16);
         GL11.glGetInteger(GL11.GL_MAX_VIEWPORT_DIMS, dimensions);
         int limit = Math.min(
@@ -41,6 +54,8 @@ public class GuiTileCaptureSource implements AutoCloseable {
             GL11.glGetInteger(EXTFramebufferObject.GL_MAX_RENDERBUFFER_SIZE_EXT));
         limit = Math.min(limit, Math.min(dimensions.get(0), dimensions.get(1)));
         limit = Math.min(limit, (int) Math.sqrt(memoryBudget / 24));
+        if (limit <= GUARD * 2)
+            throw new IllegalArgumentException("The capture memory allowance cannot fit a tile and its guard pixels");
         return Math.min(requested, limit - GUARD * 2);
     }
 
@@ -70,8 +85,10 @@ public class GuiTileCaptureSource implements AutoCloseable {
     }
 
     private <T> T draw(CaptureTile tile, CaptureRenderSnapshot snapshot, boolean includeDebug, Supplier<T> readback) {
-        int width = tile.width() + GUARD * 2;
-        int height = tile.height() + GUARD * 2;
+        if (tile.width() < 1 || tile.height() < 1)
+            throw new IllegalArgumentException("Capture tile dimensions must be positive");
+        int width = Math.addExact(tile.width(), GUARD * 2);
+        int height = Math.addExact(tile.height(), GUARD * 2);
         CaptureRect logical = tile.logicalBounds();
         double pixelX = logical.width() / tile.width();
         double pixelY = logical.height() / tile.height();
@@ -79,8 +96,9 @@ public class GuiTileCaptureSource implements AutoCloseable {
             GuiRenderVisibility visibility = new GuiRenderVisibility(includeDebug)) {
             if (framebuffer == null || framebuffer.framebufferWidth != width
                 || framebuffer.framebufferHeight != height) {
-                CaptureFramebufferResources.delete(framebuffer);
-                framebuffer = new Framebuffer(width, height, true);
+                close();
+                allocation = CaptureFramebufferResources.create(width, height, memory);
+                framebuffer = allocation.framebuffer();
                 framebuffer.setFramebufferColor(0, 0, 0, 0);
             }
             framebuffer.bindFramebuffer(true);
@@ -119,8 +137,9 @@ public class GuiTileCaptureSource implements AutoCloseable {
 
     @Override
     public void close() {
-        if (framebuffer == null) return;
-        CaptureFramebufferResources.delete(framebuffer);
+        CaptureFramebufferResources.Allocation previous = allocation;
+        allocation = null;
         framebuffer = null;
+        if (previous != null) previous.close();
     }
 }

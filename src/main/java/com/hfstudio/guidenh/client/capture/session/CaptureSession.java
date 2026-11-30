@@ -9,15 +9,19 @@ import java.util.function.Function;
 
 import net.minecraft.client.gui.GuiScreen;
 
+import com.hfstudio.guidenh.client.capture.CaptureCleanup;
 import com.hfstudio.guidenh.client.capture.api.CaptureBackendSelection;
 import com.hfstudio.guidenh.client.capture.api.CaptureContentOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureExportRequest;
+import com.hfstudio.guidenh.client.capture.api.CaptureFormatCatalog;
+import com.hfstudio.guidenh.client.capture.api.CaptureFormatSnapshot;
 import com.hfstudio.guidenh.client.capture.api.CaptureFrame;
 import com.hfstudio.guidenh.client.capture.api.CaptureFrameIdentity;
 import com.hfstudio.guidenh.client.capture.api.CaptureOutputArtifact;
 import com.hfstudio.guidenh.client.capture.api.CaptureOutputSize;
 import com.hfstudio.guidenh.client.capture.api.CaptureSessionState;
 import com.hfstudio.guidenh.client.capture.api.CaptureTarget;
+import com.hfstudio.guidenh.client.capture.api.CaptureTargetChangePolicy;
 import com.hfstudio.guidenh.client.capture.api.CaptureViewport;
 import com.hfstudio.guidenh.client.capture.export.CaptureComposition;
 import com.hfstudio.guidenh.client.capture.export.CaptureExportWorker;
@@ -49,16 +53,22 @@ public class CaptureSession implements AutoCloseable {
     private boolean previewRequested;
     private boolean keepOpenAfterSave;
     private boolean targetMissing;
+    private boolean nextRecordingRequested;
 
     public CaptureSession(GuiScreen sourceScreen, CaptureViewport viewport) {
         this(sourceScreen, viewport, false);
     }
 
     public CaptureSession(GuiScreen sourceScreen, CaptureViewport viewport, boolean gameplay) {
+        this(sourceScreen, viewport, gameplay, CaptureFormatSnapshot.STANDARD);
+    }
+
+    public CaptureSession(GuiScreen sourceScreen, CaptureViewport viewport, boolean gameplay,
+        CaptureFormatCatalog formats) {
         this.sourceScreen = sourceScreen;
         this.viewport = viewport;
         selections = new CaptureSelectionController(viewport.bounds());
-        settings = new CaptureSettingsModel(ModConfig.capture, gameplay);
+        settings = new CaptureSettingsModel(ModConfig.capture, gameplay, formats);
     }
 
     public GuiScreen sourceScreen() {
@@ -133,7 +143,7 @@ public class CaptureSession implements AutoCloseable {
     public void updateViewport(CaptureViewport current) {
         if (viewport.equals(current)) return;
         viewport = current;
-        if (recording != null && !recording.finished() && !recording.paused()) pauseRecording();
+        if (recording != null && !recording.finished()) targetChanged();
         selections.setBounds(current.bounds());
         previewInvalidated = true;
         requestRefresh();
@@ -159,15 +169,16 @@ public class CaptureSession implements AutoCloseable {
         targetMissing = !selections.follow(resolve)
             .isEmpty();
         if (targetMissing) {
-            if (recording != null && !recording.finished() && !recording.paused()) pauseRecording();
-            message = GuideLanguage.formatClient("guidenh.capture.follow_missing");
-        } else if (selections.following() && recording != null
-            && !recording.finished()
-            && !recording.paused()
-            && !recordingSizeMatches()) {
-                pauseRecording();
-                message = GuideLanguage.formatClient("guidenh.capture.follow_resized");
-            }
+            if (recording != null && !recording.finished()) targetChanged();
+            message = GuideLanguage.formatClient(
+                recording != null && recording.finished() ? "guidenh.capture.recording_segment_finishing"
+                    : "guidenh.capture.follow_missing");
+        } else if (selections.following() && recording != null && !recording.finished() && !recordingSizeMatches()) {
+            targetChanged();
+            message = GuideLanguage.formatClient(
+                recording != null && recording.finished() ? "guidenh.capture.recording_segment_finishing"
+                    : "guidenh.capture.follow_resized");
+        }
     }
 
     private boolean recordingSizeMatches() {
@@ -195,13 +206,22 @@ public class CaptureSession implements AutoCloseable {
     }
 
     public boolean wantsFrame(long now) {
-        previewRequested = preview == null || refresh
-            || (!settings.config().freezePreview || selections.following()) && now - lastPreviewTime >= 100_000_000L;
+        return wantsFrame(now, false);
+    }
+
+    public boolean livePreview() {
+        return !settings.config().freezePreview || recording != null && recording.sampling();
+    }
+
+    public boolean wantsFrame(long now, boolean liveSource) {
         if (recording != null) {
             recording.tick(now);
             if (recording.finished() && !state.equals(CaptureSessionState.SAVING)) state = CaptureSessionState.SAVING;
         }
-        return previewRequested || recording != null && recording.needsFrame(now);
+        boolean recordingFrame = recording != null && recording.needsFrame(now);
+        previewRequested = preview == null || refresh
+            || (liveSource || livePreview() || selections.following()) && now - lastPreviewTime >= 100_000_000L;
+        return previewRequested || recordingFrame;
     }
 
     public boolean previewRequested() {
@@ -254,8 +274,30 @@ public class CaptureSession implements AutoCloseable {
         return recording;
     }
 
+    public boolean nextRecordingRequested() {
+        return nextRecordingRequested;
+    }
+
+    public boolean targetMissing() {
+        return targetMissing;
+    }
+
+    public void targetChanged() {
+        if (recording == null || recording.finished()) return;
+        CaptureTargetChangePolicy policy = recording.options()
+            .targetChangePolicy();
+        if (policy == CaptureTargetChangePolicy.PAUSE) {
+            if (!recording.paused()) pauseRecording();
+        } else {
+            nextRecordingRequested = policy == CaptureTargetChangePolicy.NEXT_SEGMENT;
+            stopRecording();
+            message = GuideLanguage.formatClient("guidenh.capture.recording_segment_finishing");
+        }
+    }
+
     public void startRecording(CaptureExportWorker worker, Path gameDirectory) {
         if (!canSave()) return;
+        nextRecordingRequested = false;
         CaptureRecording created = new CaptureRecording(
             request(gameDirectory),
             settings.recording(),
@@ -342,7 +384,10 @@ public class CaptureSession implements AutoCloseable {
     public void pollExport() {
         if (recording != null) {
             recording.tick(System.nanoTime());
-            if (recording.finished()) state = CaptureSessionState.SAVING;
+            if (recording.finished()) {
+                state = CaptureSessionState.SAVING;
+                if (recording.queueLimitReached()) message = GuideLanguage.formatClient("guidenh.capture.recording_queue_stopped");
+            }
         }
         if (export == null || !export.isDone()) return;
         try {
@@ -354,12 +399,18 @@ public class CaptureSession implements AutoCloseable {
                     .toString())
                 + " · "
                 + GuideLanguage.formatClient("guidenh.capture.quality." + outputQuality);
-            state = settings.config().closeAfterSave && !keepOpenAfterSave ? CaptureSessionState.CLOSED
-                : CaptureSessionState.EDITING;
+            if (recording != null && recording.queueLimitReached())
+                message = GuideLanguage.formatClient("guidenh.capture.recording_queue_stopped") + " · " + message;
+            state = settings.config().closeAfterSave && !keepOpenAfterSave
+                && !nextRecordingRequested
+                && !(recording != null && recording.queueLimitReached()) ? CaptureSessionState.CLOSED
+                    : CaptureSessionState.EDITING;
         } catch (CancellationException error) {
+            nextRecordingRequested = false;
             state = CaptureSessionState.EDITING;
             message = GuideLanguage.formatClient("guidenh.capture.recording_cancelled");
         } catch (CompletionException error) {
+            nextRecordingRequested = false;
             state = CaptureSessionState.EDITING;
             message = GuideLanguage.formatClient(
                 "guidenh.capture.failed",
@@ -373,11 +424,19 @@ public class CaptureSession implements AutoCloseable {
     @Override
     public void close() {
         state = CaptureSessionState.CLOSED;
-        if (export != null) export.cancel(true);
-        if (recording != null) recording.close();
-        if (preview != null) preview.close();
+        nextRecordingRequested = false;
+        CompletableFuture<CaptureOutputArtifact> previousExport = export;
+        CaptureRecording previousRecording = recording;
+        CaptureFrame previousPreview = preview;
+        export = null;
+        recording = null;
         preview = null;
         previewIdentity = null;
-        ModConfig.save();
+        CaptureCleanup cleanup = new CaptureCleanup();
+        if (previousExport != null) cleanup.run(() -> previousExport.cancel(true));
+        cleanup.close(previousRecording);
+        cleanup.close(previousPreview);
+        cleanup.run(ModConfig::save);
+        cleanup.rethrow();
     }
 }

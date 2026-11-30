@@ -2,26 +2,24 @@ package com.hfstudio.guidenh.client.capture.export;
 
 import java.io.IOException;
 import java.io.OutputStreamWriter;
-import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParser;
+import com.hfstudio.guidenh.client.capture.api.CaptureAnimationExporter;
 import com.hfstudio.guidenh.client.capture.api.CaptureBatchLayoutOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureBatchManifest;
 import com.hfstudio.guidenh.client.capture.api.CaptureBatchOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureBatchOutput;
 import com.hfstudio.guidenh.client.capture.api.CaptureBatchResult;
+import com.hfstudio.guidenh.client.capture.api.CaptureExporter;
 import com.hfstudio.guidenh.client.capture.api.CaptureOptions;
 import com.hfstudio.guidenh.client.capture.api.CaptureOutputArtifact;
 import com.hfstudio.guidenh.client.capture.export.CaptureContactSheetManifest.Entry;
@@ -33,11 +31,30 @@ public class CaptureBatchCompositor {
 
     public static List<CaptureBatchOutput> compose(CaptureBatchManifest manifest, CaptureBatchOptions options,
         Path directory, long remainingBytes) throws IOException {
+        CaptureAnimationExporter encoder = options.layout()
+            .pageRecording() == null ? null
+                : switch (options.layout()
+                    .pageRecording()
+                    .format()) {
+                case "gif" -> new GifCaptureExporter();
+                case "sprites", "frames" -> new PngSequenceCaptureExporter(
+                    options.layout()
+                        .pageRecording()
+                        .format());
+                default -> throw new IllegalArgumentException("A registered page animation exporter is required");
+                };
+        return compose(manifest, options, directory, remainingBytes, encoder);
+    }
+
+    public static List<CaptureBatchOutput> compose(CaptureBatchManifest manifest, CaptureBatchOptions options,
+        Path directory, long remainingBytes, CaptureAnimationExporter pageEncoder) throws IOException {
         if (!options.layout()
             .contactSheet()
             && !options.layout()
-                .scrollImages())
-            return List.of();
+                .scrollImages()
+            && pageEncoder == null) return List.of();
+        if (options.memoryBudgetBytes() <= CaptureExporter.WORKSPACE_OVERHEAD_BYTES)
+            throw new IllegalArgumentException("Batch composition cannot fit its compression workspace");
         Map<String, List<CaptureContactSheetEntry>> groups = new LinkedHashMap<>();
         List<CaptureBatchOutput> outputs = new ArrayList<>();
         if (options.layout()
@@ -46,11 +63,10 @@ public class CaptureBatchCompositor {
                     .equals("success") || result.file()
                         .isEmpty())
                     continue;
-                String group = options.layout()
-                    .groupByProvider() ? result.providerId() : "all";
+                String group = CaptureBatchOutputEntries.group(result, options.layout());
                 try {
                     groups.computeIfAbsent(group, ignored -> new ArrayList<>())
-                        .addAll(entries(result, directory));
+                        .addAll(CaptureBatchOutputEntries.entries(result, directory));
                 } catch (IOException | RuntimeException error) {
                     outputs.add(
                         new CaptureBatchOutput(
@@ -66,7 +82,7 @@ public class CaptureBatchCompositor {
                 }
             }
         if (groups.isEmpty() && !options.layout()
-            .scrollImages()) return List.copyOf(outputs);
+            .scrollImages() && pageEncoder == null) return List.copyOf(outputs);
         Path staging = Files.createTempDirectory(directory, ".guidenh_batch_layout_");
         Path published = CaptureOutputPaths.next(
             directory,
@@ -105,6 +121,12 @@ public class CaptureBatchCompositor {
                             error.toString()));
                 }
             }
+            if (pageEncoder != null) {
+                List<CaptureBatchOutput> pageOutputs = CaptureBatchPageCompositor
+                    .compose(manifest, options, directory, staging, remainingBytes, pageEncoder);
+                outputs.addAll(pageOutputs);
+                for (CaptureBatchOutput output : pageOutputs) remainingBytes -= output.byteSize();
+            }
             if (options.layout()
                 .scrollImages()) {
                 outputs.addAll(CaptureScrollCompositor.compose(manifest, options, directory, staging, remainingBytes));
@@ -140,38 +162,6 @@ public class CaptureBatchCompositor {
         }
     }
 
-    private static List<CaptureContactSheetEntry> entries(CaptureBatchResult result, Path directory)
-        throws IOException {
-        Path source = directory.resolve(result.file());
-        if (!Files.isDirectory(source))
-            return List.of(new CaptureContactSheetEntry(result.targetId(), result.label(), source));
-        Path regions = source.resolve("regions.json");
-        if (Files.exists(regions)) {
-            List<CaptureContactSheetEntry> entries = new ArrayList<>();
-            try (Reader reader = Files.newBufferedReader(regions, StandardCharsets.UTF_8)) {
-                for (JsonElement element : new JsonParser().parse(reader)
-                    .getAsJsonObject()
-                    .getAsJsonArray("regions")) {
-                    String file = element.getAsJsonObject()
-                        .get("file")
-                        .getAsString();
-                    String id = element.getAsJsonObject()
-                        .get("id")
-                        .getAsString();
-                    entries.add(
-                        new CaptureContactSheetEntry(
-                            result.targetId() + "/" + id,
-                            result.label() + " #" + id,
-                            source.resolve(file)));
-                }
-            }
-            return List.copyOf(entries);
-        }
-        Path poster = source.resolve("frame_000000.png");
-        if (!Files.exists(poster)) poster = source.resolve("sprites_0000.png");
-        return List.of(new CaptureContactSheetEntry(result.targetId(), result.label(), poster));
-    }
-
     private static CaptureBatchOutput sheet(String group, List<CaptureContactSheetEntry> source,
         CaptureBatchOptions options, Path directory, Path staging, long budget) throws IOException {
         CaptureBatchLayoutOptions layout = options.layout();
@@ -199,7 +189,7 @@ public class CaptureBatchCompositor {
                     layout.thumbnailSize(),
                     output.content()
                         .backgroundArgb(),
-                    options.memoryBudgetBytes())) {
+                    options.memoryBudgetBytes() - CaptureExporter.WORKSPACE_OVERHEAD_BYTES)) {
                     artifact = new PngCaptureExporter().exportRows(rows, temporary.resolve(file), budget - bytes);
                 }
                 bytes += artifact.byteSize();
@@ -251,10 +241,6 @@ public class CaptureBatchCompositor {
     }
 
     private static void removeTemporary(Path temporary) throws IOException {
-        if (!Files.exists(temporary)) return;
-        try (var paths = Files.walk(temporary)) {
-            for (Path path : paths.sorted(Comparator.reverseOrder())
-                .toList()) Files.deleteIfExists(path);
-        }
+        CaptureTemporaryFiles.remove(temporary);
     }
 }
