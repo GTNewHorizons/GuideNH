@@ -138,7 +138,6 @@ import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.markdown.CodeBlockClipboardService;
 import com.hfstudio.guidenh.guide.internal.recipe.NeiItemTooltip;
 import com.hfstudio.guidenh.guide.internal.screen.GuideIconButton;
-import com.hfstudio.guidenh.guide.internal.screen.GuideLanguageScreen;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavBar;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavBar.ContextTarget;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavBar.ExpansionChange;
@@ -156,8 +155,6 @@ import com.hfstudio.guidenh.guide.internal.tooltip.GuideItemTooltipLines;
 import com.hfstudio.guidenh.guide.internal.tooltip.GuideItemTooltipRenderSupport;
 import com.hfstudio.guidenh.guide.internal.util.DisplayScale;
 import com.hfstudio.guidenh.guide.internal.util.LangUtil;
-import com.hfstudio.guidenh.guide.internal.welcome.GuideWelcomeContent;
-import com.hfstudio.guidenh.guide.internal.welcome.GuideWelcomeScreen;
 import com.hfstudio.guidenh.guide.layout.LayoutContext;
 import com.hfstudio.guidenh.guide.layout.MinecraftFontMetrics;
 import com.hfstudio.guidenh.guide.mediawiki.MediaWikiExternalLinkSupport;
@@ -661,16 +658,7 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
             && OpenGuideHotkey.isKeyHeld();
         GuideSoundPlayback.stopAll();
         mc.displayGuiScreen(screen);
-        if (ModConfig.ui.welcomePopupEnabled) {
-            screen.prepareForTemporaryScreenChange();
-            mc.displayGuiScreen(
-                new GuideLanguageScreen(
-                    screen,
-                    GuideLanguage.getOverride(),
-                    GuidebookText.GuideLanguageContinue,
-                    screen::finishFirstOpen,
-                    () -> screen.finishFirstOpen(GuideLanguage.getOverride())));
-        }
+        if (ModConfig.ui.welcomePopupEnabled) screen.openSettings(true);
     }
 
     private static void closeActiveContainerBeforeOpening(Minecraft minecraft) {
@@ -681,26 +669,9 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
         minecraft.thePlayer.closeScreen();
     }
 
-    private void finishFirstOpen(String language) {
-        applyGuideLanguage(language);
-        mc.displayGuiScreen(this);
-        openWelcome();
-    }
-
-    private void openWelcome() {
-        GuideWelcomeContent.LoadedContent content = GuideWelcomeContent.load();
-        if (content.source()
-            .trim()
-            .isEmpty()) {
-            if (ModConfig.ui.welcomePopupEnabled) {
-                ModConfig.ui.welcomePopupEnabled = false;
-                ModConfig.save();
-            }
-            return;
-        }
-
+    private void openSettings(boolean firstOpen) {
         prepareForTemporaryScreenChange();
-        mc.displayGuiScreen(new GuideWelcomeScreen(this, content));
+        mc.displayGuiScreen(new GuideSettingsScreen(this, firstOpen));
     }
 
     private static GuideScreenViewState contentState(ResourceLocation guideId, @Nullable PageAnchor anchor) {
@@ -2716,10 +2687,7 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
         if (btn == btnClose) {
             close();
         } else if (btn == btnSettings) {
-            confirmGuideEditorDirtyBefore(() -> {
-                prepareForTemporaryScreenChange();
-                mc.displayGuiScreen(new GuideSettingsScreen(this));
-            });
+            confirmGuideEditorDirtyBefore(() -> openSettings(false));
         } else if (btn == btnBack) {
             navigateBackInHistory();
         } else if (btn == btnForward) {
@@ -2820,12 +2788,18 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
         ModConfig.ui.guideNavigationPinned = settings.pinned();
         ModConfig.ui.guideNavigationWidth = settings.navigationWidth();
         ModConfig.save();
-        navBar.setPinned(settings.pinned());
+        refreshReadingLayout();
+        mc.displayGuiScreen(this);
+        if (showWelcome) openSettings(false);
+    }
+
+    public void refreshReadingLayout() {
+        fullWidth = ModConfig.ui.fullWidth;
+        navBar.setPinned(ModConfig.ui.guideNavigationPinned);
+        currentZoom = resolveCurrentZoom();
         layoutDocument = null;
         lastLayoutWidth = -1;
         invalidateScrollbarOutline();
-        mc.displayGuiScreen(this);
-        if (showWelcome) openWelcome();
     }
 
     public void navigateBackFromHotkey() {

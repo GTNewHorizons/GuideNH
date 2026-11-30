@@ -141,7 +141,7 @@ public class GuideLanguageScreen extends GuideMenuScreen {
         drawPanel(x, y, panelW, panelH, GuidebookText.GuideLanguage.text());
     }
 
-    static String languageName(LanguageManager manager, String code) {
+    public static String languageName(LanguageManager manager, String code) {
         if (code.isEmpty()) return GuidebookText.GuideLanguageMinecraft.text();
         for (Language language : manager.getLanguages()) {
             if (code.equals(LangUtil.normalizeLanguage(language.getLanguageCode()))) return language.toString();

@@ -1,14 +1,16 @@
 package com.hfstudio.guidenh.guide.internal.screen;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.resources.LanguageManager;
 
 import com.hfstudio.guidenh.guide.internal.GuideScreen;
 import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.util.LangUtil;
 
-abstract class GuideMenuScreen extends GuiScreen {
+public abstract class GuideMenuScreen extends GuiScreen {
 
     protected static final int TEXT = 0xEDF1F6;
     protected static final int MUTED = 0xAEBACA;
@@ -18,23 +20,23 @@ abstract class GuideMenuScreen extends GuiScreen {
     protected final GuideScreen book;
     private boolean rightToLeft;
 
-    GuideMenuScreen(GuideScreen book) {
+    protected GuideMenuScreen(GuideScreen book) {
         this.book = book;
     }
 
     @Override
     public void initGui() {
-        var manager = mc.getLanguageManager();
-        rightToLeft = manager.getCurrentLanguage()
+        rightToLeft = isRightToLeft(mc.getLanguageManager(), GuideLanguage.getOverride());
+    }
+
+    public static boolean isRightToLeft(LanguageManager manager, String code) {
+        if (code.isEmpty()) return manager.getCurrentLanguage()
             .isBidirectional();
-        String code = GuideLanguage.getOverride();
-        if (!code.isEmpty()) {
-            rightToLeft = manager.getLanguages()
-                .stream()
-                .anyMatch(
-                    language -> code.equals(LangUtil.normalizeLanguage(language.getLanguageCode()))
-                        && language.isBidirectional());
-        }
+        return manager.getLanguages()
+            .stream()
+            .anyMatch(
+                language -> code.equals(LangUtil.normalizeLanguage(language.getLanguageCode()))
+                    && language.isBidirectional());
     }
 
     @Override
@@ -64,13 +66,22 @@ abstract class GuideMenuScreen extends GuiScreen {
         fontRendererObj.drawString(text, x - fontRendererObj.getStringWidth(text), y, color);
     }
 
-    protected static class Button extends GuiButton {
+    public static class Button extends GuiButton {
 
-        boolean active;
-        Boolean rightToLeft;
+        protected boolean active;
+        protected Boolean rightToLeft;
 
-        Button(int id, int x, int y, int width, int height, String text) {
+        protected Button(int id, int x, int y, int width, int height, String text) {
+            this(id, x, y, width, height, text, false);
+        }
+
+        public Button(int id, int x, int y, int width, int height, String text, boolean active) {
             super(id, x, y, width, height, text);
+            this.active = active;
+        }
+
+        protected int centeredTextY(FontRenderer font) {
+            return yPosition + (height - font.FONT_HEIGHT + 2) / 2;
         }
 
         @Override
@@ -84,13 +95,13 @@ abstract class GuideMenuScreen extends GuiScreen {
             drawRect(xPosition + 1, yPosition + 1, xPosition + width - 1, yPosition + height - 1, fill);
             var font = mc.fontRenderer;
             boolean oldBidi = font.getBidiFlag();
-            if (rightToLeft != null) font.setBidiFlag(rightToLeft);
             try {
+                if (rightToLeft != null) font.setBidiFlag(rightToLeft);
                 drawCenteredString(
                     font,
                     font.trimStringToWidth(displayString, width - 8),
                     xPosition + width / 2,
-                    yPosition + (height - font.FONT_HEIGHT) / 2,
+                    centeredTextY(font),
                     enabled ? TEXT : MUTED);
             } finally {
                 font.setBidiFlag(oldBidi);

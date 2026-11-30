@@ -170,10 +170,23 @@ guideme.gui.config.runtimebridge.maxdeltaentries.tooltip=运行时桥接单条�
 
 # Guidebook UI
 guidenh.welcome.title=欢迎使用 GuideNH
-guidenh.welcome.close_hint=按空格键或点击右上角按钮关闭
+guidenh.welcome.close_hint=关闭且不保存 (Esc)
+guidenh.welcome.tab=欢迎
+guidenh.welcome.settings_tab=设置
+guidenh.welcome.next=下一项
+guidenh.welcome.start_reading=保存并开始阅读
+guidenh.welcome.shortcuts=快捷键
+guidenh.welcome.press_in_game=轻按打开指南首页
+guidenh.welcome.hold_on_item=在物品或流体上长按查阅
+guidenh.welcome.unbound=未绑定
+guidenh.welcome.full_width=全宽
+guidenh.welcome.scene_wheel=场景滚轮
+guidenh.welcome.press_key=请按键…
+guidenh.welcome.wheel_zoom=滚轮缩放三维场景
+guidenh.welcome.save=保存设置
 guideme.guidebook.Close=关闭
 guideme.guidebook.GuideLanguage=指南语言
-guideme.guidebook.GuideLanguageMinecraft=使用 Minecraft 的语言
+guideme.guidebook.GuideLanguageMinecraft=跟随Minecraft语言
 guideme.guidebook.GuideLanguageDone=完成
 guideme.guidebook.GuideLanguageContinue=继续
 guideme.guidebook.GuideSettingsTitle=GuideNH 设置
