@@ -334,7 +334,8 @@ public class GuideIconButton extends GuiButton {
         GUIDE_EDITOR_CUT(GuidebookText.GuideEditorCut, 2, 5),
         GUIDE_EDITOR_COPY(GuidebookText.GuideEditorCopy, 4, 1),
         GUIDE_EDITOR_PASTE(GuidebookText.GuideEditorPaste, 0, 0),
-        GUIDE_EDITOR_SELECT_ALL(GuidebookText.GuideEditorSelectAll, 0, 0);
+        GUIDE_EDITOR_SELECT_ALL(GuidebookText.GuideEditorSelectAll, 0, 0),
+        SETTINGS(GuidebookText.GuideSettingsTitle, 3, 5);
 
         private final GuidebookText textKey;
         private final int iconSrcX;

@@ -93,7 +93,6 @@ import com.hfstudio.guidenh.guide.document.interaction.InteractiveElement;
 import com.hfstudio.guidenh.guide.document.interaction.ItemTooltip;
 import com.hfstudio.guidenh.guide.document.interaction.TextTooltip;
 import com.hfstudio.guidenh.guide.editor.GuideEditorActionContribution;
-import com.hfstudio.guidenh.guide.editor.SceneEditorIcon;
 import com.hfstudio.guidenh.guide.indices.CategoryIndex;
 import com.hfstudio.guidenh.guide.indices.PageIndex;
 import com.hfstudio.guidenh.guide.internal.compile.CompileWorker;
@@ -263,15 +262,6 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
     private int scrollbarGrabOffsetY = 0;
     private boolean draggingDocument = false;
     private int dragLastMouseY = 0;
-
-    private static final SceneEditorIcon SETTINGS_ICON = new SceneEditorIcon(
-        new ResourceLocation("guidenh", "textures/guide/settings.png"),
-        16,
-        16,
-        0,
-        0,
-        16,
-        16);
 
     private GuideIconButton btnSearch, btnHomePage, btnBack, btnForward, btnFullWidth, btnSettings, btnClose;
     private GuideIconButton btnGuideEditorReference;
@@ -2538,15 +2528,12 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
             btnY,
             fullWidth ? GuideIconButton.Role.CLOSE_FULL_WIDTH_VIEW : GuideIconButton.Role.OPEN_FULL_WIDTH_VIEW);
         if (localGuide == null) {
-            int settingsX = getRightToolbarButtonX(getRightToolbarButtonCount() - 2);
-            String tooltip = GuidebookText.GuideSettingsTitle.text();
-            if (btnSettings == null) {
-                btnSettings = new GuideIconButton(6, settingsX, btnY, SETTINGS_ICON, tooltip);
-            } else {
-                btnSettings.xPosition = settingsX;
-                btnSettings.yPosition = btnY;
-                btnSettings.setCustomTooltip(tooltip);
-            }
+            btnSettings = reuseToolbarButton(
+                btnSettings,
+                6,
+                getRightToolbarButtonX(getRightToolbarButtonCount() - 2),
+                btnY,
+                GuideIconButton.Role.SETTINGS);
         }
         btnClose = reuseToolbarButton(
             btnClose,
