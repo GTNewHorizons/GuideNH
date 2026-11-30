@@ -386,7 +386,8 @@ public class CaptureSession implements AutoCloseable {
             recording.tick(System.nanoTime());
             if (recording.finished()) {
                 state = CaptureSessionState.SAVING;
-                if (recording.queueLimitReached()) message = GuideLanguage.formatClient("guidenh.capture.recording_queue_stopped");
+                if (recording.queueLimitReached())
+                    message = GuideLanguage.formatClient("guidenh.capture.recording_queue_stopped");
             }
         }
         if (export == null || !export.isDone()) return;

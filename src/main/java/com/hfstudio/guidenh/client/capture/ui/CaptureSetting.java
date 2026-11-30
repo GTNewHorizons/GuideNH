@@ -55,7 +55,8 @@ public record CaptureSetting(String key, Supplier<String> value, Consumer<String
         String id = key.substring(PROVIDER_PREFIX.length());
         String translationKey = "guidenh.capture.value." + id;
         String name = GuideLanguage.formatClient(translationKey);
-        return GuideLanguage.formatClient("guidenh.capture.setting.snap_provider", name.equals(translationKey) ? id : name);
+        return GuideLanguage
+            .formatClient("guidenh.capture.setting.snap_provider", name.equals(translationKey) ? id : name);
     }
 
     public CaptureSetting withSection(CaptureSettingSection section) {

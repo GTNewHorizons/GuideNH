@@ -443,9 +443,11 @@ public class CaptureSettingsPanel {
         }, text -> {
             CaptureRegion active = session.selections()
                 .active();
-            if (active == null) throw new IllegalStateException(GuideLanguage.formatClient("guidenh.capture.selection_required"));
+            if (active == null)
+                throw new IllegalStateException(GuideLanguage.formatClient("guidenh.capture.selection_required"));
             if (session.busy() || session.selections()
-                .dragging()) throw new IllegalStateException(GuideLanguage.formatClient("guidenh.capture.selection_locked"));
+                .dragging())
+                throw new IllegalStateException(GuideLanguage.formatClient("guidenh.capture.selection_locked"));
             double value = Double.parseDouble(text);
             boolean horizontal = key.equals("selection_x") || key.equals("selection_width");
             int maximum = horizontal ? session.viewport()
@@ -657,7 +659,8 @@ public class CaptureSettingsPanel {
         }
         String footer = validation.isEmpty() ? GuideLanguage.formatClient("guidenh.capture.settings_hint") : validation;
         if (validation.isEmpty() && !settingHint.isEmpty()) footer = settingHint;
-        else if (validation.isEmpty() && recording) footer = GuideLanguage.formatClient("guidenh.capture.recording_settings_locked");
+        else if (validation.isEmpty() && recording)
+            footer = GuideLanguage.formatClient("guidenh.capture.recording_settings_locked");
         else if (validation.isEmpty() && backend.activeBackend() != null) footer = GuideLanguage.formatClient(
             "guidenh.capture.active_backend",
             backendName(

@@ -1683,8 +1683,8 @@ public class CaptureRuntime implements CaptureBackendControls, IResourceManagerR
             request.options()
                 .format());
         CaptureRowExporter rowEncoder = encoder instanceof CaptureRowExporter supported ? supported : null;
-        if (enlarged && quality.equals("strict") && rowEncoder == null)
-            throw new IllegalArgumentException(GuideLanguage.formatClient("guidenh.capture.no_row_exporter", encoder.format()));
+        if (enlarged && quality.equals("strict") && rowEncoder == null) throw new IllegalArgumentException(
+            GuideLanguage.formatClient("guidenh.capture.no_row_exporter", encoder.format()));
         if (enlarged && !quality.equals("compatible") && rowEncoder != null) {
             CaptureContext context = new CaptureContext(
                 session.sourceScreen(),
