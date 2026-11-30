@@ -1,6 +1,8 @@
 package com.hfstudio.guidenh.mixins.early.minecraft;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.client.resources.FileResourcePack;
@@ -21,16 +23,25 @@ import cpw.mods.fml.common.FMLLog;
 public abstract class MixinResourcePackReload implements DataDrivenGuideLoader.OrderedResourcePacks {
 
     @Unique
-    private List<IResourcePack> guidenh$orderedResourcePacks = List.of();
+    private final List<IResourcePack> guidenh$orderedResourcePacks = Collections.synchronizedList(new ArrayList<>());
 
     @Override
     public List<IResourcePack> guidenh$getOrderedResourcePacks() {
-        return guidenh$orderedResourcePacks;
+        return List.copyOf(guidenh$orderedResourcePacks);
+    }
+
+    @Inject(method = "clearResources", at = @At("RETURN"))
+    private void guidenh$clearOrderedResourcePacks(CallbackInfo ci) {
+        guidenh$orderedResourcePacks.clear();
+    }
+
+    @Inject(method = "reloadResourcePack", at = @At("RETURN"))
+    private void guidenh$recordResourcePack(IResourcePack pack, CallbackInfo ci) {
+        guidenh$orderedResourcePacks.add(pack);
     }
 
     @Inject(method = "reloadResources", at = @At("HEAD"))
     private void guidenh$closeResourcePackArchives(List<IResourcePack> packs, CallbackInfo ci) {
-        guidenh$orderedResourcePacks = List.copyOf(packs);
         for (IResourcePack pack : packs) {
             if (pack instanceof FileResourcePack archive) {
                 try {

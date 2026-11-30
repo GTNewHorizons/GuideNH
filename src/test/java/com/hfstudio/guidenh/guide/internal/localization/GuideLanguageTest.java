@@ -47,6 +47,36 @@ class GuideLanguageTest {
     }
 
     @Test
+    void scopedExportLanguageTakesPrecedenceOverTheGuidePreference() throws IOException {
+        var pack = pack("site", "assets/guidenh/lang/en_US.lang", "guidenh.control=Layer\n");
+        write(pack.getRoot(), "assets/guidenh/lang/zh_CN.lang", "guidenh.control=层\n");
+        DataDrivenGuideLoader.scanAndBuildAll("guidenh", List.of(pack));
+        GuideLanguageConfig.language = "zh_CN";
+
+        try (var ignored = GuideLanguage.useLanguage("en_US")) {
+            assertEquals("en_us", LangUtil.getCurrentLanguage());
+            assertEquals("Layer", GuideLanguage.text("guidenh.control"));
+            assertEquals("Layer", GuideLanguage.format("guidenh.control"));
+        }
+
+        assertEquals("zh_cn", LangUtil.getCurrentLanguage());
+        assertEquals("层", GuideLanguage.text("guidenh.control"));
+    }
+
+    @Test
+    void includesLanguagesWithPageKeysFromOtherDomains() throws IOException {
+        var pack = pack(
+            "translations",
+            "assets/translationpack/lang/ru_RU.lang",
+            "guidenh.page.example.guidenh.index=# Перевод\n");
+        write(pack.getRoot(), "assets/translationpack/lang/de_DE.lang", "unrelated.title=Titel\n");
+        DataDrivenGuideLoader.scanAndBuildAll("guidenh", List.of(pack));
+
+        assertEquals(Set.of("ru_ru"), GuideLanguageIndex.getAvailableLanguages(Set.of("example")));
+        assertEquals("# Перевод", GuideLanguageIndex.getPageValue("ru_ru", "guidenh.page.example.guidenh.index"));
+    }
+
+    @Test
     void loadsTranslatedMarkdownAndFallsBackToTheGuidesDefaultLanguage() throws IOException {
         var base = pack("base", "assets/example/guidenh/_en_us/index.md", "# Default page");
         write(base.getRoot(), "assets/example/guidenh/_en_us/other.md", "# Default only");

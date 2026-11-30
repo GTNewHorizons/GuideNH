@@ -5,6 +5,8 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 
 import com.hfstudio.guidenh.guide.internal.GuideScreen;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
+import com.hfstudio.guidenh.guide.internal.util.LangUtil;
 
 abstract class GuideMenuScreen extends GuiScreen {
 
@@ -14,15 +16,42 @@ abstract class GuideMenuScreen extends GuiScreen {
     protected static final int BORDER = 0xFF586576;
     protected static final int DIVIDER = 0xFF303945;
     protected final GuideScreen book;
+    private boolean rightToLeft;
 
     GuideMenuScreen(GuideScreen book) {
         this.book = book;
     }
 
-    protected void drawBackdrop(float partialTicks) {
+    @Override
+    public void initGui() {
+        var manager = mc.getLanguageManager();
+        rightToLeft = manager.getCurrentLanguage()
+            .isBidirectional();
+        String code = GuideLanguage.getOverride();
+        if (!code.isEmpty()) {
+            rightToLeft = manager.getLanguages()
+                .stream()
+                .anyMatch(
+                    language -> code.equals(LangUtil.normalizeLanguage(language.getLanguageCode()))
+                        && language.isBidirectional());
+        }
+    }
+
+    @Override
+    public final void drawScreen(int mouseX, int mouseY, float partialTicks) {
         book.drawScreen(-1, -1, partialTicks);
         drawRect(0, 0, width, height, 0xAA070B10);
+        boolean oldBidi = fontRendererObj.getBidiFlag();
+        fontRendererObj.setBidiFlag(rightToLeft);
+        try {
+            drawMenu();
+            super.drawScreen(mouseX, mouseY, partialTicks);
+        } finally {
+            fontRendererObj.setBidiFlag(oldBidi);
+        }
     }
+
+    protected abstract void drawMenu();
 
     protected void drawPanel(int x, int y, int w, int h, String title) {
         drawRect(x, y, x + w, y + h, BORDER);
@@ -38,7 +67,7 @@ abstract class GuideMenuScreen extends GuiScreen {
     protected static class Button extends GuiButton {
 
         boolean active;
-        boolean rightToLeft;
+        Boolean rightToLeft;
 
         Button(int id, int x, int y, int width, int height, String text) {
             super(id, x, y, width, height, text);
@@ -55,7 +84,7 @@ abstract class GuideMenuScreen extends GuiScreen {
             drawRect(xPosition + 1, yPosition + 1, xPosition + width - 1, yPosition + height - 1, fill);
             var font = mc.fontRenderer;
             boolean oldBidi = font.getBidiFlag();
-            font.setBidiFlag(rightToLeft);
+            if (rightToLeft != null) font.setBidiFlag(rightToLeft);
             try {
                 drawCenteredString(
                     font,

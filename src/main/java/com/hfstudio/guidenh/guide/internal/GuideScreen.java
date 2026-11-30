@@ -692,6 +692,10 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
         if (content.source()
             .trim()
             .isEmpty()) {
+            if (ModConfig.ui.welcomePopupEnabled) {
+                ModConfig.ui.welcomePopupEnabled = false;
+                ModConfig.save();
+            }
             return;
         }
 

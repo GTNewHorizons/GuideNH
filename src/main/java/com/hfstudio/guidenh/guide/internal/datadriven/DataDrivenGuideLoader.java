@@ -290,6 +290,10 @@ public class DataDrivenGuideLoader {
     }
 
     public static List<IResourcePack> getActiveResourcePacks() {
+        var client = Minecraft.getMinecraft();
+        if (client != null && client.getResourceManager() instanceof OrderedResourcePacks ordered) {
+            lastResourceManagerResourcePacks = ordered.guidenh$getOrderedResourcePacks();
+        }
         var resourcePacks = new LinkedHashSet<IResourcePack>(GuideDevelopmentResourcePacks.getConfiguredPacks());
         resourcePacks.addAll(lastResourceManagerResourcePacks);
         addConfiguredResourcePacks(resourcePacks);

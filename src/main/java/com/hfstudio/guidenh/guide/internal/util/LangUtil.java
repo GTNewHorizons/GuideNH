@@ -27,7 +27,7 @@ public class LangUtil {
     }
 
     public static String getCurrentLanguage() {
-        String language = GuideLanguage.getOverride();
+        String language = GuideLanguage.getTranslationLanguage();
         return language.isEmpty() ? getMinecraftLanguage() : language;
     }
 

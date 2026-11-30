@@ -55,16 +55,44 @@ public class GuideLanguageIndex {
 
     public static Set<String> getAvailableLanguages(Set<String> domains) {
         var languages = new HashSet<String>();
+        var otherSources = new HashMap<String, List<PageSource>>();
         for (IResourcePack pack : DataDrivenGuideLoader.getLastActiveResourcePacks()) {
             for (String path : DataDrivenGuideLoader.getLangFilePaths(pack)) {
                 ResourceLocation location = getLangResourceLocation(path);
-                if (location == null || !domains.contains(location.getResourceDomain())) continue;
+                if (location == null) continue;
                 String name = location.getResourcePath();
                 String code = name.substring(name.lastIndexOf('/') + 1, name.length() - ".lang".length());
-                if (LangUtil.isLanguageCode(code)) languages.add(LangUtil.normalizeLanguage(code));
+                if (!LangUtil.isLanguageCode(code)) continue;
+                String language = LangUtil.normalizeLanguage(code);
+                if (domains.contains(location.getResourceDomain())) {
+                    languages.add(language);
+                } else {
+                    otherSources.computeIfAbsent(language, ignored -> new ArrayList<>())
+                        .add(new PageSource(pack, path));
+                }
+            }
+        }
+        for (var entry : otherSources.entrySet()) {
+            if (!languages.contains(entry.getKey()) && entry.getValue()
+                .stream()
+                .anyMatch(GuideLanguageIndex::hasPageKeys)) {
+                languages.add(entry.getKey());
             }
         }
         return languages;
+    }
+
+    private static boolean hasPageKeys(PageSource source) {
+        ResourceLocation location = getLangResourceLocation(source.path());
+        if (location == null || !resourceExists(source.pack(), location)) return false;
+        try (var input = source.pack()
+            .getInputStream(location); var reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+            var entries = new LangEntryReader(reader);
+            while (entries.next()) {
+                if (isPageLangKey(entries.key())) return true;
+            }
+        } catch (IOException | RuntimeException ignored) {}
+        return false;
     }
 
     public static @Nullable String getValue(String language, String key) {

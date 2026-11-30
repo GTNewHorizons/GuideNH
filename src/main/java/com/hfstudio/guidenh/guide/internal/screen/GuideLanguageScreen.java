@@ -46,6 +46,7 @@ public class GuideLanguageScreen extends GuideMenuScreen {
 
     @Override
     public void initGui() {
+        super.initGui();
         choices.clear();
         var available = new HashSet<>(GuideLanguage.getAvailableLanguages());
         if (!selected.isEmpty()) available.add(selected);
@@ -136,10 +137,8 @@ public class GuideLanguageScreen extends GuideMenuScreen {
     }
 
     @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawBackdrop(partialTicks);
+    protected void drawMenu() {
         drawPanel(x, y, panelW, panelH, GuidebookText.GuideLanguage.text());
-        super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
     static String languageName(LanguageManager manager, String code) {

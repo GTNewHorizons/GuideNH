@@ -17,6 +17,7 @@ import com.hfstudio.guidenh.guide.internal.util.LangUtil;
 
 public final class GuideLanguage {
 
+    private static final ThreadLocal<String> scopedLanguage = new ThreadLocal<>();
     private static Set<String> availableLanguages = Set.of(LangUtil.ENGLISH_LANGUAGE);
 
     private GuideLanguage() {}
@@ -24,6 +25,26 @@ public final class GuideLanguage {
     public static String getOverride() {
         String configured = GuideLanguageConfig.language;
         return LangUtil.isLanguageCode(configured) ? LangUtil.normalizeLanguage(configured) : "";
+    }
+
+    public static String getTranslationLanguage() {
+        String language = scopedLanguage.get();
+        return language == null ? getOverride() : language;
+    }
+
+    public static LanguageScope useLanguage(String language) {
+        String previous = scopedLanguage.get();
+        scopedLanguage.set(LangUtil.normalizeLanguage(language));
+        return () -> {
+            if (previous == null) scopedLanguage.remove();
+            else scopedLanguage.set(previous);
+        };
+    }
+
+    public interface LanguageScope extends AutoCloseable {
+
+        @Override
+        void close();
     }
 
     public static Set<String> getAvailableLanguages() {
@@ -50,23 +71,26 @@ public final class GuideLanguage {
     }
 
     public static String text(String key) {
-        String language = getOverride();
+        String language = getTranslationLanguage();
         String translated = language.isEmpty() ? null : lookup(language, key);
-        return translated != null ? translated : StatCollector.translateToLocal(key);
+        if (translated != null) return translated;
+        return scopedLanguage.get() == null ? StatCollector.translateToLocal(key) : key;
     }
 
     public static String format(String key, Object... args) {
         String translated = formatOverride(key, args);
-        return translated != null ? translated : StatCollector.translateToLocalFormatted(key, args);
+        if (translated != null) return translated;
+        return scopedLanguage.get() == null ? StatCollector.translateToLocalFormatted(key, args) : key;
     }
 
     public static String formatClient(String key, Object... args) {
         String translated = formatOverride(key, args);
-        return translated != null ? translated : I18n.format(key, args);
+        if (translated != null) return translated;
+        return scopedLanguage.get() == null ? I18n.format(key, args) : key;
     }
 
     private static @Nullable String formatOverride(String key, Object[] args) {
-        String language = getOverride();
+        String language = getTranslationLanguage();
         if (language.isEmpty()) return null;
         String translated = formatPattern(GuideLanguageIndex.getValue(language, key), args);
         if (translated == null && !LangUtil.ENGLISH_LANGUAGE.equals(language)) {

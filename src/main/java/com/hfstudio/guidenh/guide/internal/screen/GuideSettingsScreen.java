@@ -25,8 +25,8 @@ public class GuideSettingsScreen extends GuideMenuScreen {
     private static final int SLIDER = 6;
     private static final int MIN_NAV_WIDTH = GuideNavBar.MIN_DYNAMIC_OPEN_WIDTH;
 
-    private int zoom = Math.clamp(Math.round(ModConfig.ui.contentZoom * 100), 50, 300);
-    private int margin = Math.clamp(Math.round(ModConfig.ui.fullWidthNarrowReadingMarginRatio * 100), 0, 45);
+    private float zoom = ModConfig.ui.contentZoom;
+    private float margin = ModConfig.ui.fullWidthNarrowReadingMarginRatio;
     private int navWidth = Math.max(0, ModConfig.ui.guideNavigationWidth);
     private boolean narrow = margin > 0;
     private boolean pinned = ModConfig.ui.guideNavigationPinned;
@@ -39,11 +39,12 @@ public class GuideSettingsScreen extends GuideMenuScreen {
 
     public GuideSettingsScreen(GuideScreen book) {
         super(book);
-        if (!narrow) margin = 15;
+        if (!narrow) margin = 0.15f;
     }
 
     @Override
     public void initGui() {
+        super.initGui();
         buttonList.clear();
         panelW = Math.min(524, width - 16);
         panelH = 218;
@@ -56,10 +57,17 @@ public class GuideSettingsScreen extends GuideMenuScreen {
         buttonList.add(
             new Button(LANGUAGE, left, y + 31, w, 20, GuidebookText.GuideSettingsLanguageValue.text(languageName)));
         buttonList.add(new Button(CLOSE, x + panelW - 25, y + 4, 17, 16, "×"));
-        buttonList.add(new Slider(left, y + 79, w, 50, 300, zoom, value -> zoom = value));
+        buttonList.add(new Slider(left, y + 79, w, 50, 300, Math.round(zoom * 100), value -> zoom = value / 100f));
         narrowToggle = new Toggle(NARROW, left, y + 92, w, GuidebookText.GuideSettingsNarrow.text(), narrow);
         buttonList.add(narrowToggle);
-        marginSlider = new Slider(left, y + 125, w, 1, 45, margin, value -> margin = value);
+        marginSlider = new Slider(
+            left,
+            y + 125,
+            w,
+            1,
+            45,
+            Math.max(1, Math.round(margin * 100)),
+            value -> margin = value / 100f);
         marginSlider.enabled = narrow;
         buttonList.add(marginSlider);
         pinnedToggle = new Toggle(PINNED, left, y + 151, w, GuidebookText.GuideSettingsPinNavigation.text(), pinned);
@@ -103,9 +111,8 @@ public class GuideSettingsScreen extends GuideMenuScreen {
                 pinned = !pinned;
                 pinnedToggle.checked = pinned;
             }
-            case DONE, WELCOME -> book.applyGuideSettings(
-                new Settings(zoom / 100f, narrow ? margin / 100f : 0f, pinned, navWidth),
-                button.id == WELCOME);
+            case DONE, WELCOME -> book
+                .applyGuideSettings(new Settings(zoom, narrow ? margin : 0f, pinned, navWidth), button.id == WELCOME);
             case CLOSE -> mc.displayGuiScreen(book);
             default -> {}
         }
@@ -117,22 +124,20 @@ public class GuideSettingsScreen extends GuideMenuScreen {
     }
 
     @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawBackdrop(partialTicks);
+    protected void drawMenu() {
         drawPanel(x, y, panelW, panelH, GuidebookText.GuideSettingsTitle.text());
         int split = x + controlsW;
         drawRect(split, y + 25, split + 1, y + 192, DIVIDER);
         drawRect(x + 1, y + 192, x + panelW - 1, y + 193, DIVIDER);
         drawSection(GuidebookText.GuideSettingsReading.text(), y + 55);
-        drawValue(GuidebookText.GuideSettingsZoom.text(), zoom + "%", y + 68);
-        drawValue(GuidebookText.GuideSettingsMargins.text(), narrow ? margin + "%" : "—", y + 114);
+        drawValue(GuidebookText.GuideSettingsZoom.text(), Math.round(zoom * 100) + "%", y + 68);
+        drawValue(GuidebookText.GuideSettingsMargins.text(), narrow ? Math.round(margin * 100) + "%" : "—", y + 114);
         drawSection(GuidebookText.GuideSettingsNavigation.text(), y + 139);
         drawValue(
             GuidebookText.GuideSettingsNavigationWidth.text(),
             navWidth == 0 ? GuidebookText.GuideSettingsAuto.text() : Integer.toString(navWidth),
             y + 172);
         drawPreview(split + 9, y + 33, panelW - controlsW - 19, 140);
-        super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
     private void drawSection(String label, int top) {
@@ -166,10 +171,10 @@ public class GuideSettingsScreen extends GuideMenuScreen {
                 .drawString(fontRendererObj.trimStringToWidth(title, navigation - 8), left + 5, frameTop + 24, ACCENT);
         }
         int available = right - contentLeft - 2;
-        int inset = narrow ? Math.clamp(available * margin / 100, 5, Math.max(5, (available - 24) / 2)) : 5;
+        int inset = narrow ? Math.clamp(Math.round(available * margin), 5, Math.max(5, (available - 24) / 2)) : 5;
         int textWidth = available - inset * 2;
         if (textWidth < 10) return;
-        float scale = zoom / 100f;
+        float scale = Math.clamp(zoom, 0.5f, 3f);
         int lineWidth = Math.max(1, (int) (textWidth / scale));
         int lineY = 0;
         int maxY = (int) ((bottom - frameTop - 28) / scale);
@@ -177,12 +182,23 @@ public class GuideSettingsScreen extends GuideMenuScreen {
         try {
             GL11.glTranslatef(contentLeft + inset, frameTop + 23, 0);
             GL11.glScalef(scale, scale, 1);
-            for (String line : fontRendererObj
-                .listFormattedStringToWidth(GuidebookText.GuideSettingsPreviewBody.text(), lineWidth)) {
-                if (lineY + fontRendererObj.FONT_HEIGHT > maxY || fontRendererObj.getStringWidth(line) > lineWidth)
-                    break;
+            String remaining = GuidebookText.GuideSettingsPreviewBody.text()
+                .strip();
+            while (!remaining.isEmpty() && lineY + fontRendererObj.FONT_HEIGHT <= maxY) {
+                String line = fontRendererObj.trimStringToWidth(remaining, lineWidth);
+                if (line.isEmpty()) {
+                    remaining = remaining.substring(Character.charCount(remaining.codePointAt(0)))
+                        .stripLeading();
+                    continue;
+                }
+                if (line.length() < remaining.length() && !Character.isWhitespace(remaining.charAt(line.length()))) {
+                    int space = line.lastIndexOf(' ');
+                    if (space > 0) line = line.substring(0, space);
+                }
                 fontRendererObj.drawString(line, 0, lineY, TEXT);
                 lineY += fontRendererObj.FONT_HEIGHT + 3;
+                remaining = remaining.substring(line.length())
+                    .stripLeading();
             }
         } finally {
             GL11.glPopMatrix();
