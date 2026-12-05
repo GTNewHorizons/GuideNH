@@ -52,6 +52,11 @@ public class DataDrivenGuideLoader {
     public record ScanResult(Map<ResourceLocation, MutableGuide> guides, Map<String, LinkedHashSet<String>> pagePaths,
         Map<ResourceLocation, Set<String>> discoveredLanguages) {}
 
+    public interface OrderedResourcePacks {
+
+        List<IResourcePack> guidenh$getOrderedResourcePacks();
+    }
+
     private record ZipCacheKey(String folder, ResourcePackViewKey view) {}
 
     private record CachedZipScan(long size, long lastModified, PackScan scan) {
@@ -85,6 +90,7 @@ public class DataDrivenGuideLoader {
 
     public static ScanResult scanAndBuildAll(String folder, Iterable<? extends IResourcePack> activeResourcePacks) {
         var resolvedPacks = toList(activeResourcePacks);
+        lastActiveResourcePacks = List.copyOf(resolvedPacks);
 
         clearCaches();
 
@@ -284,6 +290,10 @@ public class DataDrivenGuideLoader {
     }
 
     public static List<IResourcePack> getActiveResourcePacks() {
+        var client = Minecraft.getMinecraft();
+        if (client != null && client.getResourceManager() instanceof OrderedResourcePacks ordered) {
+            lastResourceManagerResourcePacks = ordered.guidenh$getOrderedResourcePacks();
+        }
         var resourcePacks = new LinkedHashSet<IResourcePack>(GuideDevelopmentResourcePacks.getConfiguredPacks());
         resourcePacks.addAll(lastResourceManagerResourcePacks);
         addConfiguredResourcePacks(resourcePacks);
@@ -294,11 +304,15 @@ public class DataDrivenGuideLoader {
 
     public static List<IResourcePack> getActiveResourcePacks(IResourceManager resourceManager) {
         var resourcePacks = new LinkedHashSet<IResourcePack>(GuideDevelopmentResourcePacks.getConfiguredPacks());
-        var resourceManagerResourcePacks = new LinkedHashSet<IResourcePack>();
-        var domainsByPack = new IdentityHashMap<IResourcePack, LinkedHashSet<String>>();
-        addResourceManagerResourcePacks(resourceManager, resourceManagerResourcePacks, domainsByPack);
-        lastResourceManagerResourcePacks = List.copyOf(resourceManagerResourcePacks);
-        resourcePacks.addAll(resourceManagerResourcePacks);
+        if (resourceManager instanceof OrderedResourcePacks ordered) {
+            lastResourceManagerResourcePacks = ordered.guidenh$getOrderedResourcePacks();
+        } else {
+            var resourceManagerResourcePacks = new LinkedHashSet<IResourcePack>();
+            var domainsByPack = new IdentityHashMap<IResourcePack, LinkedHashSet<String>>();
+            addResourceManagerResourcePacks(resourceManager, resourceManagerResourcePacks, domainsByPack);
+            lastResourceManagerResourcePacks = List.copyOf(resourceManagerResourcePacks);
+        }
+        resourcePacks.addAll(lastResourceManagerResourcePacks);
         addConfiguredResourcePacks(resourcePacks);
         var resolved = new ArrayList<>(resourcePacks);
         lastActiveResourcePacks = List.copyOf(resolved);

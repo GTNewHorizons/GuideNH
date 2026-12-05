@@ -8,7 +8,6 @@ import java.util.concurrent.CompletionException;
 import java.util.function.Function;
 
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.resources.I18n;
 
 import com.hfstudio.guidenh.client.capture.CaptureCleanup;
 import com.hfstudio.guidenh.client.capture.api.CaptureBackendSelection;
@@ -29,6 +28,7 @@ import com.hfstudio.guidenh.client.capture.export.CaptureExportWorker;
 import com.hfstudio.guidenh.client.capture.export.CaptureRowComposer;
 import com.hfstudio.guidenh.client.capture.recording.CaptureRecording;
 import com.hfstudio.guidenh.config.ModConfig;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 
 public class CaptureSession implements AutoCloseable {
 
@@ -170,12 +170,12 @@ public class CaptureSession implements AutoCloseable {
             .isEmpty();
         if (targetMissing) {
             if (recording != null && !recording.finished()) targetChanged();
-            message = I18n.format(
+            message = GuideLanguage.formatClient(
                 recording != null && recording.finished() ? "guidenh.capture.recording_segment_finishing"
                     : "guidenh.capture.follow_missing");
         } else if (selections.following() && recording != null && !recording.finished() && !recordingSizeMatches()) {
             targetChanged();
-            message = I18n.format(
+            message = GuideLanguage.formatClient(
                 recording != null && recording.finished() ? "guidenh.capture.recording_segment_finishing"
                     : "guidenh.capture.follow_resized");
         }
@@ -291,7 +291,7 @@ public class CaptureSession implements AutoCloseable {
         } else {
             nextRecordingRequested = policy == CaptureTargetChangePolicy.NEXT_SEGMENT;
             stopRecording();
-            message = I18n.format("guidenh.capture.recording_segment_finishing");
+            message = GuideLanguage.formatClient("guidenh.capture.recording_segment_finishing");
         }
     }
 
@@ -314,19 +314,20 @@ public class CaptureSession implements AutoCloseable {
         outputQuality = settings.config().scale > 1 || settings.requestedWidth() > 0 || settings.requestedHeight() > 0
             ? "resampled"
             : "native";
-        message = I18n.format("guidenh.capture.recording_started");
+        message = GuideLanguage.formatClient("guidenh.capture.recording_started");
     }
 
     public void pauseRecording() {
         if (recording == null || recording.finished()) return;
         if (recording.paused() && (targetMissing || !recordingSizeMatches())) {
-            message = I18n.format(targetMissing ? "guidenh.capture.follow_missing" : "guidenh.capture.follow_resized");
+            message = GuideLanguage
+                .formatClient(targetMissing ? "guidenh.capture.follow_missing" : "guidenh.capture.follow_resized");
             return;
         }
         if (recording.paused() && !viewport.equals(
             recording.request()
                 .viewport())) {
-            message = I18n.format("guidenh.capture.target_changed");
+            message = GuideLanguage.formatClient("guidenh.capture.target_changed");
             return;
         }
         recording.togglePause(System.nanoTime());
@@ -337,7 +338,7 @@ public class CaptureSession implements AutoCloseable {
         if (recording == null || recording.finished()) return;
         recording.stop(System.nanoTime());
         state = CaptureSessionState.SAVING;
-        message = I18n.format("guidenh.capture.saving");
+        message = GuideLanguage.formatClient("guidenh.capture.saving");
     }
 
     public CaptureExportRequest request(Path gameDirectory) {
@@ -360,7 +361,7 @@ public class CaptureSession implements AutoCloseable {
     public void beginExport(CompletableFuture<CaptureOutputArtifact> task) {
         export = task;
         state = CaptureSessionState.SAVING;
-        message = I18n.format("guidenh.capture.saving");
+        message = GuideLanguage.formatClient("guidenh.capture.saving");
     }
 
     public void preparingOutput() {
@@ -369,7 +370,7 @@ public class CaptureSession implements AutoCloseable {
 
     public void outputFailed(Exception error) {
         state = CaptureSessionState.EDITING;
-        message = I18n.format("guidenh.capture.failed", error.getMessage());
+        message = GuideLanguage.formatClient("guidenh.capture.failed", error.getMessage());
     }
 
     public void keepOpenAfterSave(boolean keepOpen) {
@@ -385,21 +386,22 @@ public class CaptureSession implements AutoCloseable {
             recording.tick(System.nanoTime());
             if (recording.finished()) {
                 state = CaptureSessionState.SAVING;
-                if (recording.queueLimitReached()) message = I18n.format("guidenh.capture.recording_queue_stopped");
+                if (recording.queueLimitReached())
+                    message = GuideLanguage.formatClient("guidenh.capture.recording_queue_stopped");
             }
         }
         if (export == null || !export.isDone()) return;
         try {
             lastArtifact = export.join();
-            message = I18n.format(
+            message = GuideLanguage.formatClient(
                 "guidenh.capture.saved",
                 lastArtifact.path()
                     .getFileName()
                     .toString())
                 + " · "
-                + I18n.format("guidenh.capture.quality." + outputQuality);
+                + GuideLanguage.formatClient("guidenh.capture.quality." + outputQuality);
             if (recording != null && recording.queueLimitReached())
-                message = I18n.format("guidenh.capture.recording_queue_stopped") + " · " + message;
+                message = GuideLanguage.formatClient("guidenh.capture.recording_queue_stopped") + " · " + message;
             state = settings.config().closeAfterSave && !keepOpenAfterSave
                 && !nextRecordingRequested
                 && !(recording != null && recording.queueLimitReached()) ? CaptureSessionState.CLOSED
@@ -407,11 +409,11 @@ public class CaptureSession implements AutoCloseable {
         } catch (CancellationException error) {
             nextRecordingRequested = false;
             state = CaptureSessionState.EDITING;
-            message = I18n.format("guidenh.capture.recording_cancelled");
+            message = GuideLanguage.formatClient("guidenh.capture.recording_cancelled");
         } catch (CompletionException error) {
             nextRecordingRequested = false;
             state = CaptureSessionState.EDITING;
-            message = I18n.format(
+            message = GuideLanguage.formatClient(
                 "guidenh.capture.failed",
                 error.getCause()
                     .getMessage());

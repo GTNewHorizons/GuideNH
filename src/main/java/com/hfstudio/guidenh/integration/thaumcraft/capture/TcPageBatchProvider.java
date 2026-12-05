@@ -7,7 +7,6 @@ import java.util.Set;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
 
 import com.hfstudio.guidenh.client.capture.api.CaptureBatchContext;
@@ -18,6 +17,7 @@ import com.hfstudio.guidenh.client.capture.api.CaptureBatchReadiness;
 import com.hfstudio.guidenh.client.capture.api.CaptureRect;
 import com.hfstudio.guidenh.client.capture.api.CaptureScrollGeometry;
 import com.hfstudio.guidenh.client.capture.api.CaptureTargetDescriptor;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.integration.api.binding.BindingState;
 import com.hfstudio.guidenh.integration.api.binding.BindingViewContext;
 import com.hfstudio.guidenh.integration.thaumcraft.ThaumcraftResearchCatalog;
@@ -68,7 +68,7 @@ public class TcPageBatchProvider implements CaptureBatchProvider {
                 "tc:unavailable",
                 id(),
                 CaptureBatchOptions.PAGES,
-                I18n.format("guidenh.capture.thaumcraft.research"),
+                GuideLanguage.formatClient("guidenh.capture.thaumcraft.research"),
                 "unavailable",
                 "A player is required to browse Thaumcraft research",
                 Map.of()));
@@ -120,7 +120,7 @@ public class TcPageBatchProvider implements CaptureBatchProvider {
                     "tc:spread:" + research.key + ":" + page,
                     "thaumcraft_pages",
                     CaptureBatchOptions.PAGES,
-                    I18n.format("guidenh.capture.thaumcraft.spread", research.getName(), page / 2 + 1),
+                    GuideLanguage.formatClient("guidenh.capture.thaumcraft.spread", research.getName(), page / 2 + 1),
                     "ready",
                     "",
                     Map.of(

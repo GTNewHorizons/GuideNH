@@ -4,8 +4,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import net.minecraft.client.resources.I18n;
-import net.minecraft.util.StatCollector;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 
 public record CaptureSetting(String key, Supplier<String> value, Consumer<String> update,
     Supplier<List<String>> choiceSource, boolean recapture, CaptureSliderRange slider, CaptureSettingSection section) {
@@ -52,11 +51,12 @@ public record CaptureSetting(String key, Supplier<String> value, Consumer<String
     }
 
     public String label() {
-        if (!key.startsWith(PROVIDER_PREFIX)) return I18n.format("guidenh.capture.setting." + key);
+        if (!key.startsWith(PROVIDER_PREFIX)) return GuideLanguage.formatClient("guidenh.capture.setting." + key);
         String id = key.substring(PROVIDER_PREFIX.length());
         String translationKey = "guidenh.capture.value." + id;
-        String name = StatCollector.canTranslate(translationKey) ? I18n.format(translationKey) : id;
-        return I18n.format("guidenh.capture.setting.snap_provider", name);
+        String name = GuideLanguage.formatClient(translationKey);
+        return GuideLanguage
+            .formatClient("guidenh.capture.setting.snap_provider", name.equals(translationKey) ? id : name);
     }
 
     public CaptureSetting withSection(CaptureSettingSection section) {

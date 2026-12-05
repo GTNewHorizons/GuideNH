@@ -3,8 +3,8 @@ package com.hfstudio.guidenh.guide.internal.binding;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.StatCollector;
 
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.util.LangUtil;
 import com.hfstudio.guidenh.guide.scene.support.GuideDebugLog;
 import com.hfstudio.guidenh.integration.api.GuideNhIntegrationRegistry;
@@ -59,6 +59,6 @@ public class BindingRuntime {
     }
 
     private static String netTitle(BindingState state) {
-        return StatCollector.translateToLocal("guidenh.binding.state." + state.id());
+        return GuideLanguage.text("guidenh.binding.state." + state.id());
     }
 }

@@ -2,9 +2,9 @@ package com.hfstudio.guidenh.client.capture.ui;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.resources.I18n;
 
 import com.hfstudio.guidenh.guide.editor.SceneEditorIcon;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.screen.GuideIconButton;
 
 public class CaptureIconButton extends GuiButton {
@@ -30,7 +30,7 @@ public class CaptureIconButton extends GuiButton {
     }
 
     public String tooltip() {
-        return I18n.format(tooltipKey);
+        return GuideLanguage.formatClient(tooltipKey);
     }
 
     public void activate() {
