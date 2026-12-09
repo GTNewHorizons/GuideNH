@@ -52,6 +52,10 @@ public class GuideScreenNeiBridge {
             && GuideScreenNeiNativeBridge.handleItemDrop(editorAccess, mouseX, mouseY);
     }
 
+    public static boolean handleMouseHotkey(EditorAccess editorAccess) {
+        return Mods.NotEnoughItems.isModLoaded() && GuideScreenNeiNativeBridge.handleMouseHotkey(editorAccess);
+    }
+
     public static boolean keyTyped(EditorAccess editorAccess, char typedChar, int keyCode) {
         return Mods.NotEnoughItems.isModLoaded()
             && GuideScreenNeiNativeBridge.keyTyped(editorAccess, typedChar, keyCode);

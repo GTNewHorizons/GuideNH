@@ -394,6 +394,7 @@ public class NeiGuideNavigation {
 
     private static boolean withTemporaryScreenChange(@Nullable GuideScreenNeiBridge.EditorAccess editorAccess,
         ScreenAction action) {
+        if (Minecraft.getMinecraft().thePlayer == null) return false;
         if (editorAccess != null) {
             editorAccess.prepareForTemporaryScreenChange();
         }
