@@ -20,6 +20,7 @@ import com.hfstudio.guidenh.guide.document.interaction.DocumentDragTarget;
 import com.hfstudio.guidenh.guide.document.interaction.FluidContent;
 import com.hfstudio.guidenh.guide.document.interaction.GuideTooltip;
 import com.hfstudio.guidenh.guide.document.interaction.InteractiveElement;
+import com.hfstudio.guidenh.guide.document.interaction.ItemTooltip;
 import com.hfstudio.guidenh.guide.document.interaction.TextTooltip;
 import com.hfstudio.guidenh.guide.internal.GuidebookText;
 import com.hfstudio.guidenh.guide.internal.fluid.FluidStackSpec;
@@ -40,24 +41,6 @@ import com.hfstudio.guidenh.integration.neicustomdiagram.NeiCustomDiagramBridge;
 
 import lombok.Getter;
 
-/**
- * A document block that frames and renders a single NEI recipe using the handler's own
- * {@code drawBackground/drawForeground/drawExtras}. Layout:
- *
- * <pre>
- *   +-- window.png nine-patch outer frame ----------+
- *   |  [icon12] handlerName                         |  <- title bar
- *   |  +-----------------------------------------+  |
- *   |  |  NEI-drawn recipe background + slots    |  |
- *   |  +-----------------------------------------+  |
- *   +------------------------------------------------+
- * </pre>
- *
- * Handler-reported width is trimmed down to the tight slot bounding box plus a small margin so
- * recipes like shaped 3x3 don't waste ~70px of blank background. The handler icon shows the NEI
- * "recipe pool" category; hovering a slot yields an {@link NeiItemTooltip} carrying the extra
- * tooltip lines that NEI's tab normally contributes. The icon itself has no tooltip.
- */
 public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, DocumentDragTarget, FluidContent {
 
     public static final int FRAME_BORDER = 4;
@@ -75,6 +58,7 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
     private static final int GREGTECH_WINDOW_TOP_BLEED = 11;
     private static final int BODY_HORIZONTAL_BLEED = 2;
     private static final int TITLE_OFFSET = 1;
+    private static final int NO_MOUSE = -1_000_000;
     private static final Set<String> WARNED_RECIPE_RENDER_FAILURES = Collections.synchronizedSet(new HashSet<>());
 
     @Getter
@@ -103,6 +87,11 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
      */
     private final boolean otherStacksBroken;
     private boolean actionButtonHovered;
+    private @Nullable EmbeddedRecipeView.Factory viewFactory;
+    private @Nullable EmbeddedRecipeView view;
+    private LytRect bodyBounds = LytRect.empty();
+    private int hoveredX = NO_MOUSE;
+    private int hoveredY = NO_MOUSE;
     private long slotCacheRevision = Long.MIN_VALUE;
     private boolean slotCacheSkippedOthers;
     private List<RecipeSlot> cachedIngredients = List.of();
@@ -129,7 +118,20 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
         this.iconImageW = img != null ? Math.max(1, registry.lookupRecipeDrawableWidth(img)) : 0;
         this.iconImageH = img != null ? Math.max(1, registry.lookupRecipeDrawableHeight(img)) : 0;
 
+        this.otherStacksBroken = registry.recipeOtherStacksThrows(handler, recipeIndex);
+        if (!otherStacksBroken && !NeiCustomDiagramBridge.isDiagramGroupHandler(handler)) {
+            viewFactory = findViewFactory(registry, handler);
+        }
         int handlerW = registry.lookupRecipeHandlerWidth(handler);
+        if (viewFactory != null) {
+            try {
+                int recipeWidth = viewFactory.recipeWidth(handler, recipeIndex);
+                if (recipeWidth > 0) handlerW = recipeWidth;
+            } catch (RuntimeException | LinkageError e) {
+                viewFactory = null;
+                warnRecipeRenderFailure(e);
+            }
+        }
         int handlerH = registry.lookupRecipeHandlerHeight(handler);
         int recipeH = registry.lookupRecipeHeight(handler, recipeIndex);
         if (handlerW <= 0) handlerW = FALLBACK_BODY_WIDTH;
@@ -143,7 +145,19 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
         int fh = Minecraft.getMinecraft().fontRenderer.FONT_HEIGHT;
         this.titleHeight = Math.max(ICON_SIZE, fh) + TITLE_PAD_TOP + TITLE_PAD_BOTTOM;
         this.actionButtonTooltip = recipeJumpEnabled ? new TextTooltip(GuidebookText.OpenRecipeInNei.text()) : null;
-        this.otherStacksBroken = registry.recipeOtherStacksThrows(handler, recipeIndex);
+    }
+
+    private static @Nullable EmbeddedRecipeView.Factory findViewFactory(GuideNhIntegrationRegistry registry,
+        Object handler) {
+        EmbeddedRecipeView.Factory factory = null;
+        for (var provider : registry.recipeHandlerRenderProviders()) {
+            if (!provider.canRenderRecipeHandler(handler)) continue;
+            // The layered renderer composes all matching providers.
+            if (factory != null || !(provider instanceof EmbeddedRecipeView.Factory candidate)) return null;
+            if (!candidate.supportsSlots(registry.recipeHandlerSlotProviders())) return null;
+            factory = candidate;
+        }
+        return factory;
     }
 
     public static String stripFormatting(String s) {
@@ -159,11 +173,18 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
         int innerW = Math.max(bodyWidth, titleWidth);
         int w = FRAME_BORDER + innerW + FRAME_BORDER;
         int h = FRAME_BORDER + titleHeight + BODY_MARGIN + bodyTopInset + bodyHeight + bodyYShift + FRAME_BORDER;
+        bodyBounds = new LytRect(
+            x + FRAME_BORDER,
+            y + FRAME_BORDER + titleHeight + BODY_MARGIN + bodyTopInset,
+            bodyWidth,
+            bodyHeight + bodyYShift);
         return new LytRect(x, y, w, h);
     }
 
     @Override
-    protected void onLayoutMoved(int deltaX, int deltaY) {}
+    protected void onLayoutMoved(int deltaX, int deltaY) {
+        bodyBounds = bodyBounds.move(deltaX, deltaY);
+    }
 
     private int iconSize() {
         // HandlerInfo icons sometimes carry stackSize=0; accept any non-null stack.
@@ -178,6 +199,7 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
 
     @Override
     public void render(RenderContext context) {
+        if (!context.intersectsViewport(bounds)) return;
         int x = bounds.x();
         int y = bounds.y();
         int w = bounds.width();
@@ -188,9 +210,9 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
         int innerTop = y + FRAME_BORDER;
         int titleRowTop = innerTop + TITLE_PAD_TOP;
         int innerRight = x + w - FRAME_BORDER;
-        int bodyX = innerLeft;
+        int bodyX = bodyBounds.x();
         int contentX = bodyX + BODY_HORIZONTAL_BLEED;
-        int bodyY = innerTop + titleHeight + BODY_MARGIN + bodyTopInset;
+        int bodyY = bodyBounds.y();
 
         context.restoreExternalRenderState();
         WindowNinePatch.drawWindow(x, y, w, h);
@@ -202,12 +224,31 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
         } finally {
             context.restoreExternalRenderState();
         }
-        drawWindowChromeOverlay(context, x, y, w, h, bodyX, bodyY, bodyWidth, bodyHeight);
+        if (view == null) {
+            drawWindowChromeOverlay(context, x, y, w, h, bodyX, bodyY, bodyWidth, bodyHeight);
+        }
         drawTitleRow(context, innerLeft, innerRight, titleRowTop, fh);
     }
 
     private void renderRecipeBody(int bodyX, int bodyY, RenderContext context) {
         NeiAnimationTicker.ensureUpdating(handler);
+        if (viewFactory != null) {
+            try {
+                if (view == null) view = viewFactory.createView(handler, recipeIndex);
+                context.pushLocalScissor(bodyBounds);
+                try {
+                    view.draw(bodyX, bodyY + bodyYShift, hoveredX, hoveredY, NeiAnimationTicker.currentTick());
+                } finally {
+                    context.popScissor();
+                }
+                return;
+            } catch (RuntimeException | LinkageError e) {
+                view = null;
+                viewFactory = null;
+                warnRecipeRenderFailure(e);
+                context.restoreExternalRenderState();
+            }
+        }
         if (NeiCustomDiagramBridge.isDiagramGroupHandler(handler) && context instanceof VanillaRenderContext vrc) {
             LytRect bodyAbs = vrc.toScreenRect(new LytRect(bodyX, bodyY, bodyWidth, bodyHeight));
             NeiCustomDiagramBridge.renderEmbedded(
@@ -220,6 +261,7 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
                 bodyAbs.width(),
                 bodyAbs.height());
         } else {
+            NeiRecipePermutationController.updateVisible(handler, recipeIndex, NeiAnimationTicker.currentTick());
             RecipeSlots slots = recipeSlots(GuideNhIntegrationRegistry.global());
             NeiHandlerRenderer.render(
                 handler,
@@ -271,7 +313,7 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
                 .getName();
         if (WARNED_RECIPE_RENDER_FAILURES.add(key)) {
             GuideDebugLog.warn(
-                "[GuideNH] [LytNeiRecipeBox] Failed to render embedded recipe {}#{}; keeping recipe frame",
+                "[GuideNH] [LytNeiRecipeBox] Failed to render embedded recipe {}#{}",
                 handler.getClass()
                     .getName(),
                 recipeIndex,
@@ -413,12 +455,22 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
         int px = (int) mx;
         int py = (int) my;
         if (actionButtonHovered) {
+            hoveredX = hoveredY = NO_MOUSE;
             return Optional.ofNullable(actionButtonTooltip);
         }
 
-        int bodyX = bounds.x() + FRAME_BORDER + BODY_HORIZONTAL_BLEED;
-        int bodyTop = bounds.y() + FRAME_BORDER + titleHeight + BODY_MARGIN + bodyTopInset;
-        int bodyY = bodyTop + bodyYShift;
+        int bodyX = bodyBounds.x() + BODY_HORIZONTAL_BLEED;
+        int bodyY = bodyBounds.y() + bodyYShift;
+
+        if (viewFactory != null && !bodyBounds.contains(px, py)) {
+            hoveredX = hoveredY = NO_MOUSE;
+            return Optional.empty();
+        }
+        if (viewFactory != null) {
+            hoveredX = px - bodyX;
+            hoveredY = py - bodyY;
+            return view == null ? Optional.empty() : Optional.ofNullable(view.tooltipAt(hoveredX, hoveredY));
+        }
 
         GuideTooltip customDiagramTooltip = NeiCustomDiagramBridge
             .getEmbeddedTooltip(handler, recipeIndex, px - bodyX, py - bodyY);
@@ -466,12 +518,33 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
                 NeiRecipeLookup.acceptsLabel(positionedStack)));
     }
 
+    public @Nullable ItemStack getQueryStackAt(int x, int y) {
+        try {
+            if (viewFactory != null) {
+                if (view == null || !bodyBounds.contains(x, y)) return null;
+                return view
+                    .getStackMouseOver(x - bodyBounds.x() - BODY_HORIZONTAL_BLEED, y - bodyBounds.y() - bodyYShift);
+            }
+            GuideTooltip tooltip = getTooltip(x, y).orElse(null);
+            if (tooltip instanceof ItemTooltip item) return item.getStack();
+            return tooltip instanceof NeiFluidTooltip fluid ? fluid.getDisplayStack() : null;
+        } catch (RuntimeException | LinkageError e) {
+            warnRecipeRenderFailure(e);
+            return null;
+        }
+    }
+
+    public boolean handleHotkeyAt(int x, int y) {
+        return view != null && bodyBounds.contains(x, y)
+            && view.handleHotkey(x - bodyBounds.x() - BODY_HORIZONTAL_BLEED, y - bodyBounds.y() - bodyYShift);
+    }
+
     @Override
     public boolean scroll(int documentX, int documentY, int wheelDelta) {
-        int bodyX = bounds.x() + FRAME_BORDER + BODY_HORIZONTAL_BLEED;
-        int bodyTop = bounds.y() + FRAME_BORDER + titleHeight + BODY_MARGIN + bodyTopInset;
-        int bodyY = bodyTop + bodyYShift;
-        if (!isOver(bodyX, bodyY, bodyWidth, bodyHeight, documentX, documentY)) return false;
+        int bodyX = bodyBounds.x() + BODY_HORIZONTAL_BLEED;
+        int bodyY = bodyBounds.y() + bodyYShift;
+        if (!bodyBounds.contains(documentX, documentY) || wheelDelta == 0) return false;
+        if (viewFactory != null) return view != null && view.scroll(documentX - bodyX, documentY - bodyY, wheelDelta);
         return NeiRecipeLookup
             .scrollPermutation(handler, recipeIndex, documentX - bodyX, documentY - bodyY, wheelDelta);
     }
@@ -479,6 +552,7 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
     @Override
     public void onMouseLeave() {
         actionButtonHovered = false;
+        hoveredX = hoveredY = NO_MOUSE;
     }
 
     @Override
@@ -486,6 +560,7 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
         if (button != 0 || !recipeJumpEnabled || !isActionButtonHit(x, y)) {
             return false;
         }
+        if (Minecraft.getMinecraft().thePlayer == null) return true;
         EditorAccess editorAccess = screen instanceof EditorAccess access ? access : null;
         return NeiGuideNavigation
             .openExactCraftingRecipe(editorAccess, handler, recipeIndex, resolveDisplayedResultStack());
@@ -507,8 +582,10 @@ public class LytNeiRecipeBox extends LytBlock implements InteractiveElement, Doc
 
     @Override
     public @Nullable FluidStackSpec getFluidSpecAt(int x, int y) {
-        int bodyX = bounds.x() + FRAME_BORDER + BODY_HORIZONTAL_BLEED;
-        int bodyY = bounds.y() + FRAME_BORDER + titleHeight + BODY_MARGIN + bodyTopInset + bodyYShift;
+        int bodyX = bodyBounds.x() + BODY_HORIZONTAL_BLEED;
+        int bodyY = bodyBounds.y() + bodyYShift;
+        if (!bodyBounds.contains(x, y)) return null;
+        if (viewFactory != null) return view == null ? null : view.fluidAt(x - bodyX, y - bodyY);
         var hit = fluidSlotAt(recipeSlots(GuideNhIntegrationRegistry.global()), bodyX, bodyY, x, y);
         return hit == null ? null : hit.currentFluid();
     }

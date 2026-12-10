@@ -19,28 +19,30 @@ public class NeiRecipePermutationController {
 
     private NeiRecipePermutationController() {}
 
-    /**
-     * Advances every embedded recipe once per client tick. NEI advances its own permutation state
-     * from the widget tick counter, so this method must not be called from a render pass.
-     */
     public static void tick() {
         synchronized (LOCK) {
             if (GuiScreen.isShiftKeyDown()) return;
-            for (Map<Integer, RecipeState> handlerStates : STATES.values()) {
-                for (RecipeState state : handlerStates.values()) {
-                    state.renderRevision++;
-                    state.clientTicks++;
-                    int cycle = state.clientTicks / 20;
-                    if (cycle == state.lastCycle) continue;
-                    state.lastCycle = cycle;
-                    state.candidateRevision++;
-                    for (SlotState slot : state.slots.values()) {
-                        if (slot.candidates.size() > 1) {
-                            slot.index = (slot.index + 1) % slot.candidates.size();
-                        }
-                    }
-                }
+            for (var recipes : STATES.values()) {
+                for (var state : recipes.values()) advanceCycle(state);
             }
+        }
+    }
+
+    public static void updateVisible(Object handler, int recipeIndex, long tick) {
+        synchronized (LOCK) {
+            RecipeState state = state(handler, recipeIndex);
+            if (state.lastVisibleTick == tick) return;
+            state.lastVisibleTick = tick;
+            if (!GuiScreen.isShiftKeyDown()) advanceCycle(state);
+        }
+    }
+
+    private static void advanceCycle(RecipeState state) {
+        state.renderRevision++;
+        if (++state.clientTicks % 20 != 0) return;
+        state.candidateRevision++;
+        for (SlotState slot : state.slots.values()) {
+            if (slot.candidates.size() > 1) slot.index = (slot.index + 1) % slot.candidates.size();
         }
     }
 
@@ -248,7 +250,7 @@ public class NeiRecipePermutationController {
     private static class RecipeState {
 
         private int clientTicks;
-        private int lastCycle;
+        private long lastVisibleTick = Long.MIN_VALUE;
         private long candidateRevision;
         private long renderRevision;
         private final Map<SlotKey, SlotState> slots = new HashMap<>();
