@@ -214,6 +214,7 @@ input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px
 .guide-page dt { color: var(--accent); font-weight: 700; }
 .guide-page dd { margin: .25em 0 .7em 1.5em; }
 .guide-page a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.guide-missing-page { text-decoration: underline wavy; text-decoration-color: var(--danger, #c65353); text-underline-offset: 3px; }
 .guide-page ul, .guide-page ol { line-height: 1.7; padding-left: 1.6em; }
 .guide-page blockquote { margin: 1em 0; padding: 10px 15px; border-left: 3px solid var(--guide-quote-accent, var(--preview-quote-default)); background: var(--preview-quote-bg); border-radius: 3px; color: var(--preview-quote-text); }
 .guide-quote-title { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; font-weight: 650; color: var(--guide-quote-accent, var(--accent)); }
