@@ -14,6 +14,8 @@ import net.minecraft.util.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import com.hfstudio.guidenh.guide.compiler.Frontmatter;
+import com.hfstudio.guidenh.guide.internal.resource.GuideBoundedInputStream;
+import com.hfstudio.guidenh.guide.internal.resource.GuideResourceAccess;
 
 public class GuidePageResourceSelector {
 
@@ -38,28 +40,22 @@ public class GuidePageResourceSelector {
         // O(1) index lookup
         List<DataDrivenGuideLoader.PackCandidate> candidates = DataDrivenGuideLoader.getCandidatesFor(sourceId);
 
-        if (candidates != null && !candidates.isEmpty()) {
-            if (candidates.size() == 1) {
-                return new SelectedPack(
-                    sourceId,
-                    candidates.getFirst()
-                        .pack());
-            }
-
-            DataDrivenGuideLoader.PackCandidate best = candidates.getFirst();
-            int bestPriority = readLoadPriority(best.pack(), best.resourceLocation());
-
-            for (int i = 1; i < candidates.size(); i++) {
-                DataDrivenGuideLoader.PackCandidate candidate = candidates.get(i);
+        if (candidates != null) {
+            DataDrivenGuideLoader.PackCandidate best = null;
+            int bestPriority = 0;
+            for (var candidate : candidates) {
+                if (!candidate.resourceLocation()
+                    .equals(sourceId)) continue;
+                if (candidates.size() == 1) return new SelectedPack(sourceId, candidate.pack());
                 int priority = readLoadPriority(candidate.pack(), candidate.resourceLocation());
 
-                if (priority > bestPriority || priority == bestPriority && candidate.order() > best.order()) {
+                if (best == null || priority > bestPriority
+                    || priority == bestPriority && candidate.order() > best.order()) {
                     best = candidate;
                     bestPriority = priority;
                 }
             }
-
-            return new SelectedPack(sourceId, best.pack());
+            if (best != null) return new SelectedPack(sourceId, best.pack());
         }
 
         // Index says it doesn't exist — fast null
@@ -164,6 +160,7 @@ public class GuidePageResourceSelector {
     }
 
     private static int readLoadPriority(IResourcePack resourcePack, ResourceLocation sourceId) {
+        if (!GuideResourceAccess.isSafeResourceId(sourceId)) return 0;
         try {
             return readLoadPriority(sourceId, resourcePack.getInputStream(sourceId));
         } catch (IOException | RuntimeException ignored) {
@@ -172,7 +169,8 @@ public class GuidePageResourceSelector {
     }
 
     private static int readLoadPriority(ResourceLocation sourceId, InputStream input) {
-        try (input; var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+        try (var bounded = new GuideBoundedInputStream(input, 3 * 1024 * 1024);
+            var reader = new BufferedReader(new InputStreamReader(bounded, StandardCharsets.UTF_8))) {
             String firstLine = reader.readLine();
             if (!"---".equals(firstLine) && !"\uFEFF---".equals(firstLine)) {
                 return 0;

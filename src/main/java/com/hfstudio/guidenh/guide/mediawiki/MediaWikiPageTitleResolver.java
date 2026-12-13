@@ -1,13 +1,13 @@
 package com.hfstudio.guidenh.guide.mediawiki;
 
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.StatCollector;
 
 import org.jetbrains.annotations.Nullable;
 
 import com.hfstudio.guidenh.guide.Guide;
 import com.hfstudio.guidenh.guide.compiler.FrontmatterNavigation;
 import com.hfstudio.guidenh.guide.compiler.ParsedGuidePage;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 
 public class MediaWikiPageTitleResolver {
 
@@ -51,7 +51,7 @@ public class MediaWikiPageTitleResolver {
     public static String resolveSpecialTitle(@Nullable String specialName) {
         MediaWikiSpecialDefinition definition = MediaWikiSpecialCatalog.findByName(specialName);
         if (definition != null) {
-            String localized = StatCollector.translateToLocal(definition.titleKey());
+            String localized = GuideLanguage.text(definition.titleKey());
             if (localized != null && !localized.equals(definition.titleKey())) {
                 return MediaWikiPageIds.SPECIAL_TITLE_PREFIX + localized;
             }
@@ -62,7 +62,7 @@ public class MediaWikiPageTitleResolver {
     public static String resolveSpecialListTitle(@Nullable String specialName) {
         MediaWikiSpecialDefinition definition = MediaWikiSpecialCatalog.findByName(specialName);
         if (definition != null) {
-            String localized = StatCollector.translateToLocal(definition.titleKey());
+            String localized = GuideLanguage.text(definition.titleKey());
             if (localized != null && !localized.equals(definition.titleKey())) {
                 return localized;
             }
@@ -74,7 +74,7 @@ public class MediaWikiPageTitleResolver {
         if (group == null) {
             return "";
         }
-        String localized = StatCollector.translateToLocal(group.titleKey());
+        String localized = GuideLanguage.text(group.titleKey());
         return localized != null && !localized.equals(group.titleKey()) ? localized : group.name();
     }
 

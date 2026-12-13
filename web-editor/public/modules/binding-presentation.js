@@ -1,3 +1,4 @@
+import { projectPageHref } from "./guide-page-links.js";
 import { attr, booleanAttr, escapeHtml } from "./html-utils.js";
 import { translatedString } from "./language.js";
 
@@ -53,7 +54,7 @@ export function renderBinding(name, attributes, context = {}) {
     const label = restricted ? preview.displayName || preview.state : String(attr(attributes, "text", "title") || preview?.displayName || spec.id);
     const tooltip = spec.showTooltip ? ` title="${escapeHtml((preview?.tooltipLines || []).join("\n"))}"` : "";
     const targets = restricted ? [] : context.resolveBindingTargets?.(spec) || [];
-    const anchor = (target, text = target.title || label) => `<a data-guide-link="${escapeHtml(target.path + (target.anchor ? "#" + target.anchor : ""))}" href="${escapeHtml(target.path + (target.anchor ? "#" + target.anchor : ""))}"${tooltip}>${escapeHtml(text)}</a>`;
+    const anchor = (target, text = target.title || label) => `<a href="${escapeHtml(projectPageHref(target.path, target.anchor, context.siteLanguage))}"${tooltip}>${escapeHtml(text)}</a>`;
     let link = restricted ? `<span class="guide-binding-link">${escapeHtml(label)}</span>` : targets.length === 1 ? anchor(targets[0], label) : targets.length > 1
       ? `<span class="guide-binding-targets" tabindex="0"><span${tooltip}>${escapeHtml(label)}</span><span class="guide-binding-target-list">${targets.map(target => anchor(target)).join("")}</span></span>`
       : `<span class="guide-binding-link"${tooltip}>${escapeHtml(label)} <small>${escapeHtml(translatedString(context.locale || "en_us", "binding.nativeSite"))}</small></span>`;

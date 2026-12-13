@@ -21,6 +21,7 @@ import com.hfstudio.guidenh.guide.compiler.PageCompiler;
 import com.hfstudio.guidenh.guide.compiler.ParsedGuidePage;
 import com.hfstudio.guidenh.guide.internal.datadriven.DataDrivenGuideLoader;
 import com.hfstudio.guidenh.guide.internal.datadriven.GuidePageResourceSelector;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.localization.GuideLanguageIndex;
 import com.hfstudio.guidenh.guide.internal.localization.GuideLocalizedPageSourceResolver;
 import com.hfstudio.guidenh.guide.internal.recipe.NeiAnimationTicker;
@@ -75,6 +76,7 @@ public class GuideLightweightReloadService {
         DataDrivenGuideLoader.ScanResult scan = DataDrivenGuideLoader
             .scanAndBuildAll(DataDrivenGuideLoader.AUTO_GUIDE_FOLDER, activeResourcePacks);
         GuideRegistry.setDataDriven(scan.guides());
+        GuideLanguage.updateAvailableLanguages(scan);
         MediaWikiTranslationStats.invalidateCache();
 
         var guidePages = new HashMap<ResourceLocation, Map<ResourceLocation, ParsedGuidePage>>();

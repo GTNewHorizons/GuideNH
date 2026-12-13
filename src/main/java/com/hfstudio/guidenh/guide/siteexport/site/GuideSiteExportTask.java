@@ -60,6 +60,7 @@ import com.hfstudio.guidenh.guide.internal.MutableGuide;
 import com.hfstudio.guidenh.guide.internal.host.LytHost;
 import com.hfstudio.guidenh.guide.internal.host.scripts.BlockImageScript;
 import com.hfstudio.guidenh.guide.internal.host.scripts.SceneScript;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.recipe.RecipeCache;
 import com.hfstudio.guidenh.guide.internal.resource.GuideResourceAccess;
 import com.hfstudio.guidenh.guide.internal.util.LangUtil;
@@ -234,17 +235,17 @@ public class GuideSiteExportTask {
                 List<GuideSitePageVariant> languageVariants = entry.getValue();
                 switchMinecraftLanguage(language);
                 writer.writeExternalLinkPage(outDir, language);
-                contextFutures.put(
-                    language,
-                    CompletableFuture.supplyAsync(
-                        () -> buildLanguageExportContext(
+                contextFutures.put(language, CompletableFuture.supplyAsync(() -> {
+                    try (var ignored = GuideLanguage.useLanguage(language)) {
+                        return buildLanguageExportContext(
                             guidesById,
                             languageVariants,
                             contextResourceManager,
                             language,
                             assets,
-                            mediaWikiIndexer),
-                        contextExecutor));
+                            mediaWikiIndexer);
+                    }
+                }, contextExecutor));
             }
             for (Map.Entry<String, CompletableFuture<LanguageExportContext>> entry : contextFutures.entrySet()) {
                 contextsByLanguage.put(
@@ -315,8 +316,10 @@ public class GuideSiteExportTask {
 
                     String sidebarHtml = null;
                     for (GuideSitePageVariant variant : languageVariants) {
-                        try (GuideDebugLog.ContextScope logContext = GuideDebugLog
-                            .pushContext(language, variant.sourceLanguage(), sourcePath(guide, variant))) {
+                        try (
+                            GuideDebugLog.ContextScope logContext = GuideDebugLog
+                                .pushContext(language, variant.sourceLanguage(), sourcePath(guide, variant));
+                            var exportLanguage = GuideLanguage.useLanguage(language)) {
                             try (GuideSiteHrefResolver.ContextScope ignored = GuideSiteHrefResolver.exportContext(
                                 guide.getId()
                                     .getResourceDomain(),

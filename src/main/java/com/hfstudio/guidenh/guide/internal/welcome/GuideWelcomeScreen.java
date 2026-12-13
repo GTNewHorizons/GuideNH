@@ -13,10 +13,8 @@ import net.minecraft.client.gui.GuiConfirmOpenLink;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiYesNoCallback;
 import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.StatCollector;
 
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.input.Keyboard;
@@ -24,9 +22,11 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
+import com.google.common.base.Splitter;
 import com.hfstudio.guidenh.ClientProxy;
 import com.hfstudio.guidenh.GuideNH;
 import com.hfstudio.guidenh.config.ModConfig;
+import com.hfstudio.guidenh.guide.Guide;
 import com.hfstudio.guidenh.guide.GuidePage;
 import com.hfstudio.guidenh.guide.PageAnchor;
 import com.hfstudio.guidenh.guide.PageCollection;
@@ -45,12 +45,22 @@ import com.hfstudio.guidenh.guide.document.interaction.ItemTooltip;
 import com.hfstudio.guidenh.guide.document.interaction.TextTooltip;
 import com.hfstudio.guidenh.guide.internal.GuideRegistry;
 import com.hfstudio.guidenh.guide.internal.GuideScreen;
+import com.hfstudio.guidenh.guide.internal.GuidebookText;
 import com.hfstudio.guidenh.guide.internal.MutableGuide;
 import com.hfstudio.guidenh.guide.internal.host.LytHost;
+import com.hfstudio.guidenh.guide.internal.input.GuideKeyBindingSupport;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage.LanguageScope;
 import com.hfstudio.guidenh.guide.internal.recipe.NeiItemTooltip;
 import com.hfstudio.guidenh.guide.internal.screen.GuideIconButton;
+import com.hfstudio.guidenh.guide.internal.screen.GuideLanguageScreen;
+import com.hfstudio.guidenh.guide.internal.screen.GuideMenuScreen;
+import com.hfstudio.guidenh.guide.internal.screen.GuideMenuScreen.Button;
+import com.hfstudio.guidenh.guide.internal.screen.GuideSettingsPanel;
 import com.hfstudio.guidenh.guide.internal.tooltip.GuideItemTooltipLines;
 import com.hfstudio.guidenh.guide.internal.tooltip.GuideItemTooltipRenderSupport;
+import com.hfstudio.guidenh.guide.internal.util.LangUtil;
+import com.hfstudio.guidenh.guide.internal.welcome.GuideWelcomeContent.LoadedContent;
 import com.hfstudio.guidenh.guide.layout.LayoutContext;
 import com.hfstudio.guidenh.guide.layout.MinecraftFontMetrics;
 import com.hfstudio.guidenh.guide.render.VanillaRenderContext;
@@ -61,33 +71,40 @@ import com.hfstudio.guidenh.guide.ui.GuideUiHost;
 public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYesNoCallback {
 
     private static final ResourceLocation PAGE_ID = new ResourceLocation(GuideNH.MODID, "welcome_popup");
-    private static final int PANEL_MAX_WIDTH = 420;
-    private static final int PANEL_MAX_HEIGHT = 260;
+    private static final int PANEL_MAX_WIDTH = 520;
+    private static final int PANEL_MAX_HEIGHT = 344;
     private static final int PANEL_PADDING = 16;
-    private static final int HEADER_HEIGHT = 30;
-    private static final int FOOTER_HEIGHT = 18;
+    private static final int HEADER_HEIGHT = 28;
+    private static final int FOOTER_HEIGHT = 25;
+    private static final int WELCOME_TAB = 2, SAVE = 3, SETTINGS_TAB = 4, NEXT = 5;
     private static final int SCROLL_STEP = 36;
     private static final float SCROLL_SHARPNESS = 28F;
     private static final float SCROLL_SNAP_EPSILON = 0.01F;
     private static final int SCROLLBAR_WIDTH = 5;
-    private static final int CLOSE_RIGHT_MARGIN = 7;
     private static final int CLOSE_TOP_MARGIN = 3;
     private static final int EXTERNAL_LINK_CONFIRM_ID = 0;
+    private static final Splitter TOOLTIP_LINES = Splitter.on('\n');
 
     private final GuiScreen parent;
+    private final boolean firstOpen;
+    private final GuideSettingsPanel settings = new GuideSettingsPanel();
+    private LoadedContent introduction;
+    private boolean showingWelcome;
+    private String welcomeTitle;
+    private String language = GuideLanguage.getOverride();
+    private boolean rightToLeft;
     private final VanillaRenderContext renderContext = new VanillaRenderContext(LytRect.empty(), 0);
     private final VanillaRenderContext contentTooltipRenderContext = new VanillaRenderContext(LytRect.empty(), 0);
     private final MinecraftFontMetrics fontMetrics = new MinecraftFontMetrics();
 
     @Nullable
-    private MutableGuide pageCollection;
+    private Guide pageCollection;
     @Nullable
     private GuidePage page;
     @Nullable
     private LytDocument document;
     @Nullable
     private GuideIconButton closeButton;
-    private int layoutWidth = -1;
     private float scrollY;
     private float targetScrollY;
     private long lastScrollUpdateNanos;
@@ -104,32 +121,147 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
     private URI pendingExternalUri;
     private boolean temporaryScreenChangeExpected;
 
-    public GuideWelcomeScreen(GuiScreen parent, GuideWelcomeContent.LoadedContent content) {
+    public GuideWelcomeScreen(GuiScreen parent, LoadedContent content) {
+        this(parent, content, ModConfig.ui.welcomePopupEnabled);
+    }
+
+    protected GuideWelcomeScreen(GuiScreen parent, LoadedContent content, boolean firstOpen) {
         this.parent = parent;
-        this.pageCollection = resolvePageCollection();
-        this.page = compilePage(content);
-        if (this.page != null) {
-            this.page.prepareForDisplay();
-            this.document = this.page.document();
-        }
+        this.introduction = content;
+        this.firstOpen = firstOpen;
+        this.showingWelcome = firstOpen;
     }
 
     @Override
     public void initGui() {
-        buttonList.clear();
-        layoutDocument();
-        mountDocument();
-        int closeX = (width + panelWidth()) / 2 - CLOSE_RIGHT_MARGIN - GuideIconButton.WIDTH;
-        closeButton = new GuideIconButton(0, closeX, panelY() + CLOSE_TOP_MARGIN, GuideIconButton.Role.CLOSE);
-        buttonList.add(closeButton);
-        targetScrollY = clampScroll(targetScrollY);
-        scrollY = clampScroll(scrollY);
+        draggingScrollbar = false;
+        rightToLeft = GuideMenuScreen.isRightToLeft(mc.getLanguageManager(), language);
+        try (var ignored = draftLanguage()) {
+            if (page == null) loadIntroduction();
+            if (!hostStateSaved || showingWelcome) layoutDocument(documentWidth());
+            if (!hostStateSaved) mountDocument();
+            if (showingWelcome) {
+                targetScrollY = clampScroll(targetScrollY);
+                scrollY = clampScroll(scrollY);
+            }
+            rebuildButtons();
+        }
         lastScrollUpdateNanos = 0;
+    }
+
+    private LanguageScope draftLanguage() {
+        return language.equals(GuideLanguage.getOverride()) ? null
+            : GuideLanguage.useLanguage(language.isEmpty() ? LangUtil.getMinecraftLanguage() : language);
+    }
+
+    private void rebuildButtons() {
+        buttonList.clear();
+        int left = panelX() + 10;
+        int right = panelX() + panelWidth() - 9;
+        closeButton = new GuideIconButton(
+            0,
+            right - GuideIconButton.WIDTH,
+            panelY() + CLOSE_TOP_MARGIN,
+            GuideIconButton.Role.CLOSE);
+        buttonList.add(closeButton);
+        int tabWidth = (closeButton.xPosition - left - 10) / 2;
+        int tabTop = panelY() + 3;
+        buttonList.add(
+            new Button(
+                WELCOME_TAB,
+                left,
+                tabTop,
+                tabWidth,
+                18,
+                GuideLanguage.text("guidenh.welcome.tab"),
+                showingWelcome));
+        buttonList.add(
+            new Button(
+                SETTINGS_TAB,
+                left + tabWidth + 4,
+                tabTop,
+                tabWidth,
+                18,
+                GuideLanguage.text("guidenh.welcome.settings_tab"),
+                !showingWelcome));
+        int footer = panelY() + panelHeight() - FOOTER_HEIGHT;
+        int saveWidth = Math.min(112, panelWidth() / 2);
+        if (showingWelcome) {
+            buttonList.add(
+                new Button(
+                    NEXT,
+                    right - saveWidth,
+                    footer + 3,
+                    saveWidth,
+                    18,
+                    GuideLanguage.text("guidenh.welcome.next"),
+                    true));
+            return;
+        }
+        String saveLabel = GuideLanguage.text(firstOpen ? "guidenh.welcome.start_reading" : "guidenh.welcome.save");
+        buttonList.add(new Button(SAVE, right - saveWidth, footer + 3, saveWidth, 18, saveLabel, true));
+        int top = panelY() + HEADER_HEIGHT;
+        settings.layout(
+            buttonList,
+            new LytRect(left, top, right - left, Math.max(1, footer - top - 4)),
+            width,
+            GuideLanguageScreen.languageName(mc.getLanguageManager(), language));
+        if (!(parent instanceof GuideScreen)) {
+            for (GuiButton button : buttonList) if (button.id == GuideSettingsPanel.LANGUAGE) button.enabled = false;
+        }
+    }
+
+    private void showWelcome(boolean welcome) {
+        if (showingWelcome == welcome) return;
+        if (showingWelcome) document.setHoveredElement(null);
+        settings.cancelBinding();
+        showingWelcome = welcome;
+        initGui();
+    }
+
+    private void loadIntroduction() {
+        pageCollection = resolvePageCollection();
+        page = compilePage(introduction);
+        page.prepareForDisplay();
+        document = page.document();
+        var heading = page.titleHeading();
+        welcomeTitle = heading != null ? heading.getTextContent() : GuideLanguage.text("guidenh.welcome.title");
+    }
+
+    private void chooseLanguage() {
+        if (!(parent instanceof GuideScreen book)) return;
+        restoreHostState();
+        temporaryScreenChangeExpected = true;
+        mc.displayGuiScreen(new GuideLanguageScreen(book, language, GuidebookText.GuideLanguageDone, selected -> {
+            if (!language.equals(selected)) {
+                if (page != null) page.releaseRuntimeScenes();
+                page = null;
+                document = null;
+                scrollY = targetScrollY = 0;
+                language = selected;
+                try (var ignored = draftLanguage()) {
+                    introduction = GuideWelcomeContent.load();
+                }
+            }
+            mc.displayGuiScreen(this);
+        }, () -> mc.displayGuiScreen(this)));
     }
 
     @Override
     protected void keyTyped(char typedChar, int keyCode) {
-        if (keyCode == Keyboard.KEY_SPACE || keyCode == Keyboard.KEY_ESCAPE) {
+        if (settings.listeningForKey()) {
+            settings.bindKey(switch (keyCode) {
+                case Keyboard.KEY_ESCAPE, Keyboard.KEY_BACK, Keyboard.KEY_DELETE -> Keyboard.KEY_NONE;
+                default -> keyCode;
+            });
+            return;
+        }
+        if (keyCode == Keyboard.KEY_SPACE || keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+            if (showingWelcome) showWelcome(false);
+            else closeToParent(true);
+            return;
+        }
+        if (keyCode == Keyboard.KEY_ESCAPE) {
             close();
             return;
         }
@@ -140,35 +272,52 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
     public void handleMouseInput() {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        if (wheel > 0) {
-            setTargetScroll(targetScrollY - SCROLL_STEP);
-        } else if (wheel < 0) {
-            setTargetScroll(targetScrollY + SCROLL_STEP);
-        }
+        if (wheel == 0) return;
+        int x = Mouse.getEventX() * width / mc.displayWidth;
+        int y = height - Mouse.getEventY() * height / mc.displayHeight - 1;
+        int delta = -Integer.signum(wheel) * SCROLL_STEP;
+        if (showingWelcome) {
+            if (y >= documentTop() && y < documentBottom() && x >= panelX() && x < panelX() + panelWidth()) {
+                setTargetScroll(targetScrollY + delta);
+            }
+        } else settings.scrollAt(x, y, delta);
     }
 
     @Override
     public void updateScreen() {
         super.updateScreen();
-        layoutDocument();
         tickScenes();
+        if (!showingWelcome) return;
+        layoutDocument(documentWidth());
         targetScrollY = clampScroll(targetScrollY);
         scrollY = clampScroll(scrollY);
     }
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) {
-        if (mouseButton == 0 && startScrollbarDrag(mouseX, mouseY)) {
-            return;
-        }
-        if (handleDocumentClick(mouseX, mouseY, mouseButton)) {
-            return;
+        if (showingWelcome) {
+            if (mouseButton == 0 && startScrollbarDrag(mouseX, mouseY)) return;
+            if (handleDocumentClick(mouseX, mouseY, mouseButton)) return;
+        } else {
+            if (mouseButton == 0 && settings.grabScrollbar(mouseX, mouseY)) return;
+            if (settings.listeningForKey()) {
+                boolean headerButton = mouseButton == 0 && buttonList.stream()
+                    .anyMatch(
+                        button -> (button == closeButton || button.id == WELCOME_TAB || button.id == SETTINGS_TAB)
+                            && button.mousePressed(mc, mouseX, mouseY));
+                if (!headerButton) {
+                    settings.bindKey(GuideKeyBindingSupport.mouseButtonKeyCode(mouseButton));
+                    return;
+                }
+                settings.cancelBinding();
+            }
         }
         super.mouseClicked(mouseX, mouseY, mouseButton);
     }
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
+        if (clickedMouseButton == 0) settings.dragScrollbar(mouseY);
         if (draggingScrollbar && clickedMouseButton == 0) {
             updateScrollFromMouseY(mouseY);
             return;
@@ -178,23 +327,33 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
 
     @Override
     protected void mouseMovedOrUp(int mouseX, int mouseY, int state) {
-        if (draggingScrollbar && state != -1) {
-            draggingScrollbar = false;
-            return;
+        if (state == 0) {
+            settings.dragScrollbar(mouseY);
+            settings.releaseScrollbar();
+            if (draggingScrollbar) {
+                updateScrollFromMouseY(mouseY);
+                draggingScrollbar = false;
+                return;
+            }
         }
         super.mouseMovedOrUp(mouseX, mouseY, state);
     }
 
     @Override
     protected void actionPerformed(GuiButton button) {
-        if (button == closeButton) {
-            close();
+        switch (button.id) {
+            case 0 -> close();
+            case WELCOME_TAB -> showWelcome(true);
+            case SETTINGS_TAB, NEXT -> showWelcome(false);
+            case SAVE -> closeToParent(true);
+            case GuideSettingsPanel.LANGUAGE -> chooseLanguage();
+            default -> settings.change(button);
         }
     }
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        updateVisualScroll();
+        if (showingWelcome) updateVisualScroll();
         if (parent != null) {
             parent.drawScreen(-1, -1, partialTicks);
         } else {
@@ -216,30 +375,34 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
         drawRect(panelX, panelY, panelX + 1, panelBottom, ColorUtils.ARGB_FF586170.getColor());
         drawRect(panelRight - 1, panelY, panelRight, panelBottom, ColorUtils.ARGB_FF586170.getColor());
 
-        drawCenteredString(
-            fontRendererObj,
-            StatCollector.translateToLocal("guidenh.welcome.title"),
-            width / 2,
-            panelY + 10,
-            ColorUtils.TEXT.getColor());
-        if (closeButton != null) {
-            closeButton.drawButton(mc, mouseX, mouseY);
+        boolean oldBidi = fontRendererObj.getBidiFlag();
+        fontRendererObj.setBidiFlag(rightToLeft);
+        try (var ignored = draftLanguage()) {
+            drawRect(panelX + 1, panelY + 24, panelRight - 1, panelY + 25, 0xFF303945);
+            if (showingWelcome) {
+                fontRendererObj.drawString(
+                    fontRendererObj.trimStringToWidth(welcomeTitle, documentWidth()),
+                    documentX(),
+                    panelY + HEADER_HEIGHT,
+                    ColorUtils.TEXT.getColor());
+                document.setHoveredElement(pickDocument(mouseX, mouseY));
+                renderDocument(new LytRect(documentX(), documentTop(), documentWidth(), documentHeight()), 1f, scrollY);
+                if (maxScrollY() > 0) drawScrollbar();
+            } else {
+                var preview = settings.draw(fontRendererObj, welcomeTitle, this::layoutDocument);
+                renderDocument(preview.bounds(), preview.zoom(), preview.scrollY());
+            }
+            drawRect(
+                panelX + 1,
+                panelBottom - FOOTER_HEIGHT,
+                panelRight - 1,
+                panelBottom - FOOTER_HEIGHT + 1,
+                0xFF303945);
+            super.drawScreen(mouseX, mouseY, partialTicks);
+            drawHoverTooltip(mouseX, mouseY);
+        } finally {
+            fontRendererObj.setBidiFlag(oldBidi);
         }
-
-        renderDocument(mouseX, mouseY);
-
-        if (maxScrollY() > 0) {
-            drawScrollbar();
-        }
-
-        drawCenteredString(
-            fontRendererObj,
-            StatCollector.translateToLocal("guidenh.welcome.close_hint"),
-            width / 2,
-            panelBottom - 14,
-            ColorUtils.ARGB_FFB8C0CC.getColor());
-
-        drawHoverTooltip(mouseX, mouseY);
     }
 
     @Override
@@ -250,7 +413,7 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
     @Override
     public void navigateTo(PageAnchor anchor) {
         if (parent instanceof GuideUiHost host) {
-            closeToParent();
+            closeToParent(true);
             host.navigateTo(anchor);
         }
     }
@@ -258,14 +421,14 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
     @Override
     public void navigateTo(ResourceLocation guideId, PageAnchor anchor) {
         if (parent instanceof GuideUiHost host) {
-            closeToParent();
+            closeToParent(true);
             host.navigateTo(guideId, anchor);
         }
     }
 
     @Override
     public void close() {
-        closeToParent();
+        closeToParent(false);
     }
 
     @Override
@@ -300,34 +463,28 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
         return parent instanceof GuideUiHost host && host.copyCodeBlock(text);
     }
 
-    private void closeToParent() {
-        markWelcomeClosed();
-        if (document != null) {
-            document.setHoveredElement(null);
-        }
+    private void closeToParent(boolean applySettings) {
         restoreHostState();
-        mc.displayGuiScreen(parent);
-    }
-
-    private void markWelcomeClosed() {
-        if (ModConfig.ui.welcomePopupEnabled) {
+        if (applySettings) {
+            settings.apply(mc);
+            if (parent instanceof GuideScreen book) {
+                book.applyGuideLanguage(language);
+                book.refreshReadingLayout();
+            }
             ModConfig.ui.welcomePopupEnabled = false;
             ModConfig.save();
         }
+        if (document != null) {
+            document.setHoveredElement(null);
+        }
+        mc.displayGuiScreen(parent);
     }
 
-    private void layoutDocument() {
-        if (document == null) {
-            return;
-        }
-        int textWidth = documentWidth();
-        if (textWidth <= 0) {
-            return;
-        }
-        if (!document.hasLayout() || layoutWidth != textWidth) {
+    private int layoutDocument(int textWidth) {
+        if (document.getAvailableWidth() != textWidth) {
             document.updateLayout(new LayoutContext(fontMetrics), textWidth);
-            layoutWidth = textWidth;
         }
+        return document.getContentHeight();
     }
 
     private void mountDocument() {
@@ -382,6 +539,7 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
             temporaryScreenChangeExpected = false;
             return;
         }
+        restoreHostState();
         if (page != null) {
             page.releaseRuntimeScenes();
         }
@@ -391,12 +549,7 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
         super.onGuiClosed();
     }
 
-    @Nullable
-    private GuidePage compilePage(GuideWelcomeContent.LoadedContent loadedContent) {
-        if (pageCollection == null) {
-            GuideDebugLog.warn("[GuideNH] Failed to compile welcome popup: no guide collection is available");
-            return null;
-        }
+    private GuidePage compilePage(LoadedContent loadedContent) {
         try {
             ParsedGuidePage parsed = PageCompiler
                 .parse(loadedContent.sourcePack(), loadedContent.language(), PAGE_ID, loadedContent.source());
@@ -414,8 +567,7 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
         }
     }
 
-    @Nullable
-    private static MutableGuide resolvePageCollection() {
+    private static Guide resolvePageCollection() {
         MutableGuide defaultGuide = GuideRegistry.getById(new ResourceLocation(GuideNH.MODID, "guidenh"));
         if (defaultGuide != null) {
             return defaultGuide;
@@ -427,43 +579,29 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
                 return guide;
             }
         }
-        return guides.isEmpty() ? null
+        return guides.isEmpty() ? Guide.builder(PAGE_ID)
+            .register(false)
+            .watchDevelopmentSources(false)
+            .build()
             : guides.iterator()
                 .next();
     }
 
-    private void renderDocument(int mouseX, int mouseY) {
-        if (document == null) {
-            drawCenteredString(
-                fontRendererObj,
-                I18n.format("gui.done"),
-                width / 2,
-                documentTop(),
-                ColorUtils.TEXT_MUTED.getColor());
-            return;
-        }
-
-        int docX = documentX();
-        int docY = documentTop();
-        int docW = documentWidth();
-        int docH = documentHeight();
-        if (docW <= 0 || docH <= 0) {
-            return;
-        }
-
-        DocumentInteractionSnapshot hit = pickDocument(mouseX, mouseY);
-        document.setHoveredElement(hit);
-
-        int viewportTop = Math.max(0, Math.round(scrollY));
-        renderContext.setViewport(new LytRect(0, viewportTop, docW, docH));
+    private void renderDocument(LytRect bounds, float zoom, float scroll) {
+        if (bounds.isEmpty()) return;
+        int docWidth = Math.max(1, (int) (bounds.width() / zoom));
+        layoutDocument(docWidth);
+        renderContext
+            .setViewport(new LytRect(0, Math.round(scroll), docWidth, (int) Math.ceil(bounds.height() / zoom)));
         renderContext.setScreenHeight(height);
-        renderContext.setDocumentOrigin(docX, docY);
-        renderContext.setPreciseScrollOffsetY(scrollY);
-        renderContext.setZoom(1.0f);
-        renderContext.pushScissor(new LytRect(docX, docY, docW, docH));
+        renderContext.setDocumentOrigin(bounds.x(), bounds.y());
+        renderContext.setPreciseScrollOffsetY(scroll);
+        renderContext.setZoom(zoom);
+        renderContext.pushScissor(bounds);
         GL11.glPushMatrix();
-        GL11.glTranslatef(docX, docY, 0f);
-        GL11.glTranslatef(0f, -scrollY, 0f);
+        GL11.glTranslatef(bounds.x(), bounds.y(), 0f);
+        GL11.glScalef(zoom, zoom, 1f);
+        GL11.glTranslatef(0f, -scroll, 0f);
         try {
             document.render(renderContext);
         } catch (Throwable t) {
@@ -517,11 +655,11 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
     }
 
     private int panelWidth() {
-        return Math.clamp(width - 40, 220, PANEL_MAX_WIDTH);
+        return Math.min(width - 8, PANEL_MAX_WIDTH);
     }
 
     private int panelHeight() {
-        return Math.clamp(height - 40, 160, PANEL_MAX_HEIGHT);
+        return Math.min(height - 8, PANEL_MAX_HEIGHT);
     }
 
     private int panelX() {
@@ -537,11 +675,11 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
     }
 
     private int documentTop() {
-        return panelY() + HEADER_HEIGHT;
+        return panelY() + HEADER_HEIGHT + fontRendererObj.FONT_HEIGHT + 4;
     }
 
     private int documentBottom() {
-        return panelY() + panelHeight() - FOOTER_HEIGHT - 8;
+        return panelY() + panelHeight() - FOOTER_HEIGHT - 4;
     }
 
     private int documentWidth() {
@@ -553,7 +691,11 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
     }
 
     private float maxScrollY() {
-        return document != null ? Math.max(0, document.getContentHeight() - documentHeight()) : 0;
+        return Math.max(0, contentHeight() - documentHeight());
+    }
+
+    private int contentHeight() {
+        return document != null ? document.getContentHeight() : 0;
     }
 
     private float clampScroll(float scroll) {
@@ -596,8 +738,8 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
     }
 
     private LytRect scrollbarThumbRect(LytRect track) {
-        int contentHeight = document != null ? Math.max(1, document.getContentHeight()) : 1;
-        int thumbHeight = Math.max(14, track.height() * documentHeight() / contentHeight);
+        int thumbHeight = Math
+            .clamp(track.height() * documentHeight() / contentHeight(), Math.min(14, track.height()), track.height());
         int thumbY = track.y() + Math.round((track.height() - thumbHeight) * scrollY / Math.max(1F, maxScrollY()));
         return new LytRect(track.x(), thumbY, track.width(), thumbHeight);
     }
@@ -626,29 +768,79 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
         LytRect thumb = scrollbarThumbRect(track);
         int scrollRange = Math.max(1, track.height() - thumb.height());
         int relativeY = Math.clamp(mouseY - scrollbarGrabOffsetY - track.y(), 0, scrollRange);
-        scrollY = relativeY * maxScrollY() / scrollRange;
-        targetScrollY = scrollY;
+        setTargetScroll(relativeY * maxScrollY() / scrollRange);
+        scrollY = targetScrollY;
     }
 
     private void drawHoverTooltip(int mouseX, int mouseY) {
-        if (closeButton != null && mouseX >= closeButton.xPosition
-            && mouseY >= closeButton.yPosition
-            && mouseX < closeButton.xPosition + closeButton.width
-            && mouseY < closeButton.yPosition + closeButton.height) {
-            drawHoveringText(List.of(closeButton.getTooltip()), mouseX, mouseY, fontRendererObj);
+        if (closeButton != null && closeButton.mousePressed(mc, mouseX, mouseY)) {
+            drawHoveringText(
+                List.of(GuideLanguage.text("guidenh.welcome.close_hint")),
+                mouseX,
+                mouseY,
+                fontRendererObj);
             return;
         }
 
+        if (!showingWelcome) return;
         GuideTooltip tooltip = findDocumentTooltip(mouseX, mouseY);
         if (tooltip instanceof ItemTooltip itemTooltip) {
             drawItemTooltip(itemTooltip, mouseX, mouseY);
         } else if (tooltip instanceof TextTooltip textTooltip) {
             String text = textTooltip.getText()
                 .replace("\\n", "\n");
-            drawHoveringText(List.of(text.split("\n", -1)), mouseX, mouseY, fontRendererObj);
+            drawHoveringText(List.of(text), mouseX, mouseY, fontRendererObj);
         } else if (tooltip instanceof ContentTooltip contentTooltip) {
             drawContentTooltip(contentTooltip, mouseX, mouseY);
         }
+    }
+
+    private List<String> fitTooltipLines(List<String> lines, FontRenderer font) {
+        int maxWidth = Math.max(1, width - 12);
+        int maxLines = Math.max(1, (height - 12) / 10);
+        // A wrapped row may consume a trailing space without drawing it.
+        int rowBudget = maxWidth + font.getCharWidth(' ') + 1;
+        List<String> fitted = new ArrayList<>();
+        for (String entry : lines) {
+            for (String line : TOOLTIP_LINES.split(entry)) {
+                int remaining = maxLines - fitted.size();
+                if (remaining == 0) {
+                    fitted.set(maxLines - 1, "…");
+                    return fitted;
+                }
+                String prefix = font.trimStringToWidth(line, (remaining + 1) * rowBudget);
+                List<String> wrapped = font.getStringWidth(prefix) > maxWidth
+                    ? font.listFormattedStringToWidth(prefix, maxWidth)
+                    : List.of(prefix);
+                if (wrapped.size() > remaining || prefix.length() < line.length()) {
+                    fitted.addAll(wrapped.subList(0, Math.min(remaining - 1, wrapped.size())));
+                    fitted.add("…");
+                    return fitted;
+                }
+                fitted.addAll(wrapped);
+            }
+        }
+        return fitted;
+    }
+
+    private LytRect tooltipBounds(List<String> lines, FontRenderer font, int mouseX, int mouseY) {
+        int w = 0;
+        for (String line : lines) w = Math.max(w, font.getStringWidth(line));
+        int h = lines.size() > 1 ? lines.size() * 10 : 8;
+        int x = mouseX + 12;
+        if (x + w + 5 > width) x = mouseX - 12 - w;
+        return new LytRect(
+            Math.clamp(x, 5, Math.max(5, width - w - 5)),
+            Math.clamp(mouseY - 12, 5, Math.max(5, height - h - 6)),
+            w,
+            h);
+    }
+
+    @Override
+    protected void drawHoveringText(List<String> lines, int mouseX, int mouseY, FontRenderer font) {
+        var fitted = fitTooltipLines(lines, font);
+        var bounds = tooltipBounds(fitted, font, mouseX, mouseY);
+        super.drawHoveringText(fitted, bounds.x() - 12, bounds.y() + 12, font);
     }
 
     @Nullable
@@ -691,27 +883,26 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
 
     private void drawNeiItemTooltip(NeiItemTooltip tooltip, int mouseX, int mouseY) {
         FontRenderer font = GuideItemTooltipRenderSupport.resolveFont(tooltip.getStack(), fontRendererObj);
-        List<String> lines = new ArrayList<>(GuideItemTooltipLines.build(tooltip, mc));
+        List<String> lines = fitTooltipLines(GuideItemTooltipLines.build(tooltip, mc), font);
         List<ItemStack> permutations = tooltip.getPermutations();
-        int visibleCount = Math.min(permutations.size(), 44);
-        int columns = Math.min(11, visibleCount);
-        int rows = Math.max(1, (visibleCount + columns - 1) / columns);
+        int columns = Math.min(Math.min(11, permutations.size()), (width - 16) / 18);
+        int maxRows = Math.max(0, ((height - 12) / 10 - lines.size()) / 2);
+        int visibleCount = Math.min(Math.min(permutations.size(), 44), columns * maxRows);
+        if (visibleCount <= 0) {
+            drawHoveringText(lines, mouseX, mouseY, font);
+            return;
+        }
+        int labelLines = lines.size();
+        int rows = Math.ceilDiv(visibleCount, columns);
         String spacer = tooltipSpacer(font, columns * 18);
-        int labelLine = Math.max(0, lines.size() - 1);
         for (int row = 0; row < rows; row++) {
             lines.add(spacer);
             lines.add(spacer);
         }
-        int tooltipWidth = 0;
-        for (String line : lines) tooltipWidth = Math.max(tooltipWidth, font.getStringWidth(line));
-        int tooltipHeight = lines.size() == 1 ? 8 : 8 + (lines.size() - 1) * 10;
-        int textX = mouseX + 12;
-        if (textX + tooltipWidth + 4 > width) textX = mouseX - tooltipWidth - 24;
-        int textY = mouseY - 12;
-        if (textY + tooltipHeight + 8 > height) textY = height - tooltipHeight - 8;
-        if (textY - 4 < 0) textY = 4;
-        drawHoveringText(lines, textX - 12, textY + 12, font);
-        int firstItemY = textY + (labelLine + 1) * 10;
+        var bounds = tooltipBounds(lines, font, mouseX, mouseY);
+        int textX = bounds.x();
+        int firstItemY = bounds.y() + labelLines * 10;
+        super.drawHoveringText(lines, textX - 12, bounds.y() + 12, font);
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_LIGHTING_BIT);
         GL11.glEnable(GL12.GL_RESCALE_NORMAL);
         zLevel = 300F;
@@ -776,14 +967,19 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
 
     private void drawContentTooltip(ContentTooltip tooltip, int mouseX, int mouseY) {
         int padding = 4;
-        int left = padding;
-        int top = padding;
-        int right = width - padding;
-        int bottom = height - padding;
-        LytRect box = tooltip.layout(Math.max(80, (right - left) * 4 / 5));
+        int left = padding + 1;
+        int top = padding + 1;
+        int right = width - left;
+        int bottom = height - top;
+        LytRect box = tooltip.layout(Math.max(1, (right - left) * 4 / 5));
         LytRect contentBounds = tooltip.getContentBounds();
-        int tooltipWidth = box.width();
-        int tooltipHeight = box.height();
+        float scale = Math.min(
+            1f,
+            Math.min(
+                (right - left) / (float) Math.max(1, box.width()),
+                (bottom - top) / (float) Math.max(1, box.height())));
+        int tooltipWidth = (int) Math.ceil(box.width() * scale);
+        int tooltipHeight = (int) Math.ceil(box.height() * scale);
         int x = mouseX + 12;
         int y = mouseY - 12;
         if (x + tooltipWidth + padding > right) {
@@ -851,15 +1047,16 @@ public class GuideWelcomeScreen extends GuiScreen implements GuideUiHost, GuiYes
             borderBottom);
 
         contentTooltipRenderContext
-            .setViewport(new LytRect(contentBounds.x(), contentBounds.y(), tooltipWidth, tooltipHeight));
+            .setViewport(new LytRect(contentBounds.x(), contentBounds.y(), box.width(), box.height()));
         contentTooltipRenderContext.setScreenHeight(height);
-        int contentX = x - contentBounds.x();
-        int contentY = y - contentBounds.y();
+        int contentX = x - Math.round(contentBounds.x() * scale);
+        int contentY = y - Math.round(contentBounds.y() * scale);
         contentTooltipRenderContext.setDocumentOrigin(contentX, contentY);
         contentTooltipRenderContext.setScrollOffsetY(0);
-        contentTooltipRenderContext.setZoom(1F);
+        contentTooltipRenderContext.setZoom(scale);
         GL11.glPushMatrix();
         GL11.glTranslatef(contentX, contentY, 300F);
+        GL11.glScalef(scale, scale, 1F);
         try {
             tooltip.getContent()
                 .render(contentTooltipRenderContext);

@@ -6,10 +6,10 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.util.EnumChatFormatting;
-import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.scene.support.GuideDebugLog;
 import com.hfstudio.guidenh.integration.api.client.FluidTooltipProvider;
 import com.hfstudio.guidenh.integration.api.client.GuideNhClientIntegrationRegistry;
@@ -36,27 +36,26 @@ public class FluidTooltips {
             }
         }
         if (advanced) lines.add(
-            EnumChatFormatting.DARK_GRAY
-                + StatCollector.translateToLocalFormatted("guideme.fluid.tooltip.registry", spec.id())
+            EnumChatFormatting.DARK_GRAY + GuideLanguage.format("guideme.fluid.tooltip.registry", spec.id())
                 + EnumChatFormatting.RESET);
         if (spec.amount() != null) lines.add(
-            EnumChatFormatting.BLUE + StatCollector
-                .translateToLocalFormatted("guideme.fluid.tooltip.amount", NumberFormatUtil.formatFluid(stack.amount))
+            EnumChatFormatting.BLUE
+                + GuideLanguage.format("guideme.fluid.tooltip.amount", NumberFormatUtil.formatFluid(stack.amount))
                 + EnumChatFormatting.RESET);
         var fluid = stack.getFluid();
         try {
             lines.add(
-                EnumChatFormatting.RED + StatCollector.translateToLocalFormatted(
+                EnumChatFormatting.RED + GuideLanguage.format(
                     "guideme.fluid.tooltip.temperature",
                     NumberFormatUtil.formatNumber(fluid.getTemperature(stack))) + EnumChatFormatting.RESET);
         } catch (RuntimeException | LinkageError exception) {
             reportFailure(fluid.getClass(), exception);
         }
         try {
-            String state = StatCollector.translateToLocal(
+            String state = GuideLanguage.text(
                 fluid.isGaseous(stack) ? "guideme.fluid.tooltip.state.gas" : "guideme.fluid.tooltip.state.liquid");
             lines.add(
-                EnumChatFormatting.GREEN + StatCollector.translateToLocalFormatted("guideme.fluid.tooltip.state", state)
+                EnumChatFormatting.GREEN + GuideLanguage.format("guideme.fluid.tooltip.state", state)
                     + EnumChatFormatting.RESET);
         } catch (RuntimeException | LinkageError exception) {
             reportFailure(fluid.getClass(), exception);

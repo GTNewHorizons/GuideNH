@@ -27,6 +27,7 @@ public class ModConfig {
     public static final Ui ui = new Ui();
     public static final Runtime runtime = new Runtime();
     public static final RuntimeBridge runtimeBridge = new RuntimeBridge();
+    public static final CaptureConfig capture = new CaptureConfig();
 
     @Comment("Debug section")
     public static class Debug {
@@ -353,6 +354,10 @@ public class ModConfig {
         @Comment("Runtime bridge authentication token. Empty values prevent the bridge from starting.")
         @RequiresMcRestart
         public String token = "";
+
+        @Comment("Allowed browser WebSocket origins. Empty allows only clients without an Origin header.")
+        @RequiresMcRestart
+        public String[] allowedOrigins = new String[0];
 
         @Comment("Maximum accepted WebSocket message size in bytes.")
         @RequiresMcRestart

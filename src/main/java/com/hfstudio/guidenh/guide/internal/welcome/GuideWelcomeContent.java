@@ -8,6 +8,7 @@ import net.minecraft.util.ResourceLocation;
 
 import com.hfstudio.guidenh.GuideNH;
 import com.hfstudio.guidenh.guide.internal.localization.GuideLocalizedPageSourceResolver;
+import com.hfstudio.guidenh.guide.internal.resource.GuideResourceAccess;
 import com.hfstudio.guidenh.guide.internal.util.LangUtil;
 import com.hfstudio.guidenh.guide.scene.support.GuideDebugLog;
 
@@ -25,10 +26,10 @@ public class GuideWelcomeContent {
         String language = LangUtil.normalizeLanguage(LangUtil.getCurrentLanguage());
         LoadedContent content = load(localizedResource(language), language);
         if (content == null && !LangUtil.ENGLISH_LANGUAGE.equals(language)) {
-            content = load(localizedResource(LangUtil.ENGLISH_LANGUAGE), LangUtil.ENGLISH_LANGUAGE);
+            content = load(localizedResource(LangUtil.ENGLISH_LANGUAGE), language);
         }
         if (content == null) {
-            content = load(FALLBACK_RESOURCE, LangUtil.ENGLISH_LANGUAGE);
+            content = load(FALLBACK_RESOURCE, language);
         }
         if (content != null) {
             return content;
@@ -60,7 +61,7 @@ public class GuideWelcomeContent {
             .getResourceManager()
             .getResource(resource)
             .getInputStream()) {
-            return input.readAllBytes();
+            return GuideResourceAccess.readFully(input);
         } catch (IOException ignored) {
             return null;
         }

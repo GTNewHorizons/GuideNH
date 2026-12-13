@@ -5,13 +5,13 @@ import java.util.List;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.util.StatCollector;
 
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 
 import com.hfstudio.guidenh.config.ModConfig;
 import com.hfstudio.guidenh.guide.color.ColorUtils;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 
 /**
  * Renders debug information panel at the left-bottom corner of the screen.
@@ -233,7 +233,7 @@ public class DebugInfoPanel {
     }
 
     private String translate(String key, Object... args) {
-        String translated = StatCollector.translateToLocalFormatted(key, args);
+        String translated = GuideLanguage.format(key, args);
         return translated.equals(key) ? formatFallback(key, args) : translated;
     }
 

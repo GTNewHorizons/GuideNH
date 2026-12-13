@@ -49,9 +49,13 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
 import com.hfstudio.guidenh.ClientProxy;
+import com.hfstudio.guidenh.client.capture.api.CaptureNavigationOwner;
+import com.hfstudio.guidenh.client.capture.api.CaptureNavigationState;
 import com.hfstudio.guidenh.client.command.GuideNhClientBridgeController;
+import com.hfstudio.guidenh.client.gui.StandaloneContainerScreen;
 import com.hfstudio.guidenh.client.hotkey.GuidePageHistoryHotkey;
 import com.hfstudio.guidenh.client.hotkey.OpenGuideHotkey;
+import com.hfstudio.guidenh.config.GuideLanguageConfig;
 import com.hfstudio.guidenh.config.ModConfig;
 import com.hfstudio.guidenh.guide.Guide;
 import com.hfstudio.guidenh.guide.GuideAnchor;
@@ -95,6 +99,8 @@ import com.hfstudio.guidenh.guide.internal.compile.CompileWorker;
 import com.hfstudio.guidenh.guide.internal.datadriven.DataDrivenGuideLoader;
 import com.hfstudio.guidenh.guide.internal.datadriven.GuidePageResourceSelector;
 import com.hfstudio.guidenh.guide.internal.debug.DebugComponent;
+import com.hfstudio.guidenh.guide.internal.debug.DebugComponent.ComponentEntry;
+import com.hfstudio.guidenh.guide.internal.debug.DebugComponent.DocumentGeometry;
 import com.hfstudio.guidenh.guide.internal.debug.GuideDebugOverlay;
 import com.hfstudio.guidenh.guide.internal.debug.ScreenDebugComponents;
 import com.hfstudio.guidenh.guide.internal.editor.autocomplete.AutocompleteCommit;
@@ -128,6 +134,7 @@ import com.hfstudio.guidenh.guide.internal.host.LytHost;
 import com.hfstudio.guidenh.guide.internal.host.NavigationState;
 import com.hfstudio.guidenh.guide.internal.input.GuideKeyBindingSupport;
 import com.hfstudio.guidenh.guide.internal.item.RegionWandExporter;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.markdown.CodeBlockClipboardService;
 import com.hfstudio.guidenh.guide.internal.recipe.NeiItemTooltip;
 import com.hfstudio.guidenh.guide.internal.screen.GuideIconButton;
@@ -136,6 +143,7 @@ import com.hfstudio.guidenh.guide.internal.screen.GuideNavBar.ContextTarget;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavBar.ExpansionChange;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavBarState;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavProjection;
+import com.hfstudio.guidenh.guide.internal.screen.GuideSettingsScreen;
 import com.hfstudio.guidenh.guide.internal.search.GuideFluidLinksPage;
 import com.hfstudio.guidenh.guide.internal.search.GuideItemLinksPage;
 import com.hfstudio.guidenh.guide.internal.search.GuideSearchPage;
@@ -147,8 +155,6 @@ import com.hfstudio.guidenh.guide.internal.tooltip.GuideItemTooltipLines;
 import com.hfstudio.guidenh.guide.internal.tooltip.GuideItemTooltipRenderSupport;
 import com.hfstudio.guidenh.guide.internal.util.DisplayScale;
 import com.hfstudio.guidenh.guide.internal.util.LangUtil;
-import com.hfstudio.guidenh.guide.internal.welcome.GuideWelcomeContent;
-import com.hfstudio.guidenh.guide.internal.welcome.GuideWelcomeScreen;
 import com.hfstudio.guidenh.guide.layout.LayoutContext;
 import com.hfstudio.guidenh.guide.layout.MinecraftFontMetrics;
 import com.hfstudio.guidenh.guide.mediawiki.MediaWikiExternalLinkSupport;
@@ -177,8 +183,8 @@ import com.hfstudio.guidenh.guide.ui.GuideUiHost;
 import com.hfstudio.guidenh.integration.nei.GuideScreenNeiBridge;
 import com.hfstudio.guidenh.libs.unist.UnistPoint;
 
-public class GuideScreen extends GuiContainer
-    implements GuideUiHost, GuiYesNoCallback, GuideScreenNeiBridge.EditorAccess {
+public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCallback,
+    GuideScreenNeiBridge.EditorAccess, DebugComponent, StandaloneContainerScreen, CaptureNavigationOwner {
 
     public static final int PANEL_MARGIN = 20;
     public static final int PANEL_PADDING = 8;
@@ -216,6 +222,7 @@ public class GuideScreen extends GuiContainer
     @Nullable
     private LytDocument document;
     private boolean pageLoadInProgress;
+    private boolean temporaryNavigation;
     private int pageLoadRequestId;
     private int pendingPageLoadRequestId;
 
@@ -253,7 +260,7 @@ public class GuideScreen extends GuiContainer
     private boolean draggingDocument = false;
     private int dragLastMouseY = 0;
 
-    private GuideIconButton btnSearch, btnHomePage, btnBack, btnForward, btnFullWidth, btnClose;
+    private GuideIconButton btnSearch, btnHomePage, btnBack, btnForward, btnFullWidth, btnSettings, btnClose;
     private GuideIconButton btnGuideEditorReference;
     private GuideIconButton btnGuideEditorToggle, btnGuideEditorAutosave, btnGuideEditorSave, btnGuideEditorLayoutSplit,
         btnGuideEditorLayoutEditorOnly, btnGuideEditorLayoutPreviewOnly, btnGuideEditorAdvancedToggle;
@@ -446,6 +453,7 @@ public class GuideScreen extends GuiContainer
     private long guideLastMouseEvent;
     private int guideTouchValue;
     private boolean temporaryScreenChangeExpected;
+    private long captureNavigationDepartedAt;
     private long lastVisualUpdateNanos;
 
     public static class SceneButtonHit {
@@ -650,7 +658,7 @@ public class GuideScreen extends GuiContainer
             && OpenGuideHotkey.isKeyHeld();
         GuideSoundPlayback.stopAll();
         mc.displayGuiScreen(screen);
-        showWelcomeIfNeeded(screen);
+        if (ModConfig.ui.welcomePopupEnabled) screen.openSettings(true);
     }
 
     private static void closeActiveContainerBeforeOpening(Minecraft minecraft) {
@@ -661,20 +669,9 @@ public class GuideScreen extends GuiContainer
         minecraft.thePlayer.closeScreen();
     }
 
-    private static void showWelcomeIfNeeded(GuiScreen parent) {
-        if (!ModConfig.ui.welcomePopupEnabled) {
-            return;
-        }
-
-        GuideWelcomeContent.LoadedContent content = GuideWelcomeContent.load();
-        if (content.source()
-            .trim()
-            .isEmpty()) {
-            return;
-        }
-
-        Minecraft.getMinecraft()
-            .displayGuiScreen(new GuideWelcomeScreen(parent, content));
+    private void openSettings(boolean firstOpen) {
+        prepareForTemporaryScreenChange();
+        mc.displayGuiScreen(new GuideSettingsScreen(this, firstOpen));
     }
 
     private static GuideScreenViewState contentState(ResourceLocation guideId, @Nullable PageAnchor anchor) {
@@ -736,6 +733,160 @@ public class GuideScreen extends GuiContainer
     public boolean isShowingGuide(ResourceLocation guideId) {
         return guide != null && guide.getId()
             .equals(guideId);
+    }
+
+    public List<Guide> captureGuides(boolean all) {
+        if (all && localGuide == null) return new ArrayList<>(GuideRegistry.getAll());
+        return guide == null ? List.of() : List.of(guide);
+    }
+
+    public boolean canPreviewNavigation() {
+        return !isGuideEditorActive() || guideEditorDraftPage != null && guideEditorDraftSource != null;
+    }
+
+    public NavigationPreview beginNavigationPreview() {
+        return new NavigationPreview();
+    }
+
+    @Override
+    public CaptureNavigationState preserveCaptureNavigation() {
+        return new CaptureNavigationLease();
+    }
+
+    public class CaptureNavigationLease implements CaptureNavigationState {
+
+        @Override
+        public void depart() {
+            if (captureNavigationDepartedAt != 0) return;
+            updateGuideEditorTextFromArea();
+            captureNavigationDepartedAt = System.currentTimeMillis();
+            prepareForTemporaryScreenChange();
+        }
+
+        @Override
+        public void returning() {
+            if (captureNavigationDepartedAt == 0) return;
+            guideEditorSkipNextInitDraftReload = true;
+            long delay = Math.max(0, System.currentTimeMillis() - captureNavigationDepartedAt);
+            if (guideEditorNextSaveAtMillis > 0) guideEditorNextSaveAtMillis += delay;
+            if (guideEditorNextSafetySaveAtMillis > 0) guideEditorNextSafetySaveAtMillis += delay;
+            if (guideEditorNextExternalCheckAtMillis > 0) guideEditorNextExternalCheckAtMillis += delay;
+            if (guideEditorNextNavigationRefreshAtMillis > 0) guideEditorNextNavigationRefreshAtMillis += delay;
+            captureNavigationDepartedAt = 0;
+        }
+
+        @Override
+        public void close() {
+            cancelTemporaryScreenChange();
+            if (mc.currentScreen == GuideScreen.this) returning();
+        }
+    }
+
+    public class NavigationPreview implements AutoCloseable {
+
+        private final GuideScreenViewState original = captureCurrentViewState();
+        private final boolean previous = temporaryNavigation;
+        private final GuideScreen view;
+        private final boolean detached;
+        private final CaptureNavigationState navigation = preserveCaptureNavigation();
+        private boolean returned;
+        private boolean closed;
+
+        public NavigationPreview() {
+            detached = isGuideEditorActive();
+            if (detached) {
+                if (!canPreviewNavigation()) throw new IllegalStateException("The editor draft is not ready");
+                updateGuideEditorTextFromArea();
+                ParsedGuidePage draft = PageCompiler.parse(
+                    guideEditorDraftPage.getSourcePack(),
+                    guideEditorDraftPage.getLanguage(),
+                    currentAnchor.pageId(),
+                    guideEditorDraftSource);
+                view = new GuideScreen(buildGuideEditorPreviewGuide(draft), currentAnchor, GuideScreen.this);
+                view.temporaryNavigation = true;
+                navigation.depart();
+                mc.displayGuiScreen(view);
+                if (mc.currentScreen != view) {
+                    navigation.close();
+                    throw new IllegalStateException("The temporary guide view could not open");
+                }
+            } else {
+                view = GuideScreen.this;
+                temporaryNavigation = true;
+            }
+        }
+
+        public GuideScreen screen() {
+            return view;
+        }
+
+        public void show(ResourceLocation guideId, ResourceLocation page, int offset) {
+            GuideScreenRoute route = GuideScreenRoute.content(guideId, PageAnchor.page(page));
+            if (route.equals(view.currentRoute)) {
+                view.scrollY = Math.min(offset, view.getMaxScroll());
+                view.snapVisualScrollToTarget();
+            } else view.restoreViewState(GuideScreenViewState.of(route, offset));
+        }
+
+        public boolean ready(ResourceLocation page, int offset) {
+            LytDocument active = view.getActiveDocument();
+            return !view.pageLoadInProgress && Objects.equals(view.getCurrentPageId(), page)
+                && active != null
+                && view.layoutDocument == active
+                && view.scrollY == Math.min(offset, view.getMaxScroll());
+        }
+
+        public int maximumScroll() {
+            return view.getMaxScroll();
+        }
+
+        public int scrollStep() {
+            return Math.max(1, view.getDocumentViewportHeight());
+        }
+
+        public float zoom() {
+            return view.currentZoom;
+        }
+
+        public LytRect viewport() {
+            return new LytRect(view.contentX, view.getDocumentViewportY(), view.contentW, view.contentH);
+        }
+
+        public void restore() {
+            if (returned) return;
+            if (detached) {
+                // Keep draft text, selection, undo history and preview worlds on the original editor instance.
+                if (mc.currentScreen != GuideScreen.this) {
+                    navigation.returning();
+                    mc.displayGuiScreen(GuideScreen.this);
+                }
+                if (mc.currentScreen != GuideScreen.this)
+                    throw new IllegalStateException("The original guide editor could not reopen");
+            } else restoreViewState(original);
+            returned = true;
+        }
+
+        public boolean restored() {
+            if (detached) return returned && mc.currentScreen == GuideScreen.this
+                && !pageLoadInProgress
+                && original.route()
+                    .equals(currentRoute);
+            if (pageLoadInProgress || !original.route()
+                .equals(currentRoute)) return false;
+            if (!currentRoute.isContent()) return true;
+            LytDocument active = getActiveDocument();
+            return active != null && layoutDocument == active
+                && scrollY == Math.min(original.scrollY(), getMaxScroll());
+        }
+
+        @Override
+        public void close() {
+            if (closed) return;
+            if (detached && !returned) restore();
+            navigation.close();
+            temporaryNavigation = previous;
+            closed = true;
+        }
     }
 
     public void reloadPage() {
@@ -963,12 +1114,12 @@ public class GuideScreen extends GuiContainer
 
     @Override
     public void updateScreen() {
-        if (mc == null) return;
-        try {
-            tickScreen();
-        } catch (NullPointerException ignored) {
-            // NEI Mixin may leave GuiContainer.manager uninitialized for GuideScreen
-        }
+        super.updateScreen();
+    }
+
+    @Override
+    public void updateStandaloneScreen() {
+        if (mc != null) tickScreen();
     }
 
     private void tickScreen() {
@@ -2351,6 +2502,14 @@ public class GuideScreen extends GuiContainer
             getRightToolbarButtonX(isSearchPage() ? 2 : 4),
             btnY,
             fullWidth ? GuideIconButton.Role.CLOSE_FULL_WIDTH_VIEW : GuideIconButton.Role.OPEN_FULL_WIDTH_VIEW);
+        if (localGuide == null) {
+            btnSettings = reuseToolbarButton(
+                btnSettings,
+                6,
+                getRightToolbarButtonX(getRightToolbarButtonCount() - 2),
+                btnY,
+                GuideIconButton.Role.SETTINGS);
+        }
         btnClose = reuseToolbarButton(
             btnClose,
             0,
@@ -2363,6 +2522,7 @@ public class GuideScreen extends GuiContainer
         this.buttonList.add(btnBack);
         this.buttonList.add(btnForward);
         this.buttonList.add(btnFullWidth);
+        if (btnSettings != null) this.buttonList.add(btnSettings);
         this.buttonList.add(btnClose);
         updateToolbarButtonState();
     }
@@ -2526,6 +2686,8 @@ public class GuideScreen extends GuiContainer
     protected void actionPerformed(GuiButton btn) {
         if (btn == btnClose) {
             close();
+        } else if (btn == btnSettings) {
+            confirmGuideEditorDirtyBefore(() -> openSettings(false));
         } else if (btn == btnBack) {
             navigateBackInHistory();
         } else if (btn == btnForward) {
@@ -2580,9 +2742,7 @@ public class GuideScreen extends GuiContainer
                 GuideEditorReferenceScreen reference = new GuideEditorReferenceScreen(
                     this,
                     referenceGuide,
-                    mc.getLanguageManager()
-                        .getCurrentLanguage()
-                        .getLanguageCode());
+                    LangUtil.getCurrentLanguage());
                 guideEditorSkipNextInitDraftReload = true;
                 prepareForTemporaryScreenChange();
                 mc.displayGuiScreen(reference);
@@ -2604,6 +2764,42 @@ public class GuideScreen extends GuiContainer
         } else if (btn != null && btn.id >= 2000) {
             handleGuideEditorActionButton(btn.id - 2000);
         }
+    }
+
+    public void applyGuideLanguage(String language) {
+        if (!language.equals(GuideLanguage.getOverride())) {
+            GuideScreenViewState state = captureCurrentViewState();
+            GuideLanguageConfig.language = language;
+            GuideLightweightReloadService.reloadGuides(mc.getResourceManager());
+            GuideLanguageConfig.save();
+            applyRoute(state.route());
+            refreshNavigationTemplateRows();
+            pendingRestoreViewState = state;
+            homePageContextMenu = null;
+            document = null;
+            loadCurrentPage();
+            rebuildToolbar();
+        }
+    }
+
+    public void applyGuideSettings(GuideSettingsScreen.Settings settings, boolean showWelcome) {
+        ModConfig.ui.contentZoom = settings.zoom();
+        ModConfig.ui.fullWidthNarrowReadingMarginRatio = settings.margin();
+        ModConfig.ui.guideNavigationPinned = settings.pinned();
+        ModConfig.ui.guideNavigationWidth = settings.navigationWidth();
+        ModConfig.save();
+        refreshReadingLayout();
+        mc.displayGuiScreen(this);
+        if (showWelcome) openSettings(false);
+    }
+
+    public void refreshReadingLayout() {
+        fullWidth = ModConfig.ui.fullWidth;
+        navBar.setPinned(ModConfig.ui.guideNavigationPinned);
+        currentZoom = resolveCurrentZoom();
+        layoutDocument = null;
+        lastLayoutWidth = -1;
+        invalidateScrollbarOutline();
     }
 
     public void navigateBackFromHotkey() {
@@ -3282,7 +3478,37 @@ public class GuideScreen extends GuiContainer
             fontRendererObj);
     }
 
-    private List<DebugComponent.ComponentEntry> getScreenDebugComponents() {
+    @Override
+    public List<ComponentEntry> getDebugComponents() {
+        return getScreenDebugComponents();
+    }
+
+    @Override
+    public List<DocumentGeometry> getDebugDocuments() {
+        if (isGuideEditorActive()) {
+            if (guideEditorLayoutMode == GuideScreenEditorLayoutMode.EDITOR_ONLY || guideEditorPreviewPage == null)
+                return List.of();
+            LytRect viewport = new LytRect(
+                getGuideEditorPreviewX(),
+                getGuideEditorContentTop(),
+                getGuideEditorPreviewPaneWidth(),
+                getGuideEditorPreviewPaneHeight());
+            return List.of(
+                new DocumentGeometry(
+                    guideEditorPreviewPage.document(),
+                    viewport,
+                    viewport,
+                    guideEditorPreviewScrollY,
+                    1));
+        }
+        LytDocument document = getActiveDocument();
+        if (document == null) return List.of();
+        LytRect viewport = new LytRect(contentX, getDocumentRenderY(document), contentW, contentH);
+        LytRect clip = new LytRect(contentX, getDocumentViewportY(), contentW, contentH);
+        return List.of(new DocumentGeometry(document, viewport, clip, visualScrollY, currentZoom));
+    }
+
+    private List<ComponentEntry> getScreenDebugComponents() {
         var root = screenDebugComponents.getRoot();
         var toolbar = screenDebugComponents.add(
             "TopToolbar",
@@ -3292,8 +3518,10 @@ public class GuideScreen extends GuiContainer
             root);
         for (Object buttonObject : buttonList) {
             if (buttonObject instanceof GuiButton button && button.visible) {
-                String name = button instanceof GuideIconButton iconButton ? "Button:" + iconButton.getRole()
-                    .name() : "Button:" + button.id;
+                String name = button instanceof GuideIconButton iconButton && iconButton.getRole() != null
+                    ? "Button:" + iconButton.getRole()
+                        .name()
+                    : "Button:" + button.id;
                 screenDebugComponents.add(
                     name,
                     new LytRect(button.xPosition, button.yPosition, button.width, button.height),
@@ -3311,8 +3539,8 @@ public class GuideScreen extends GuiContainer
         return screenDebugComponents.getDebugComponents();
     }
 
-    private List<DebugComponent.ComponentEntry> getGuideEditorDebugComponents() {
-        List<DebugComponent.ComponentEntry> components = new ArrayList<>(buttonList.size() + 4);
+    private List<ComponentEntry> getGuideEditorDebugComponents() {
+        List<ComponentEntry> components = new ArrayList<>(buttonList.size() + 4);
         if (guideEditorLayoutMode != GuideScreenEditorLayoutMode.PREVIEW_ONLY && guideEditorTextArea != null) {
             components.add(
                 new DebugComponent.SimpleComponentEntry(
@@ -5191,8 +5419,7 @@ public class GuideScreen extends GuiContainer
     }
 
     @Nullable
-    private DebugComponent.ComponentEntry collectTooltipDebugComponents(List<String> lines, FontRenderer font,
-        TooltipLayout layout) {
+    private ComponentEntry collectTooltipDebugComponents(List<String> lines, FontRenderer font, TooltipLayout layout) {
         var tooltip = screenDebugComponents.add(
             "Tooltip",
             new LytRect(layout.boxLeft(), layout.boxTop(), layout.width() + 6, layout.height() + 8),
@@ -7477,7 +7704,8 @@ public class GuideScreen extends GuiContainer
     }
 
     private int getRightToolbarButtonCount() {
-        return isSearchPage() ? 4 : 6;
+        int buttons = isSearchPage() ? 4 : 6;
+        return localGuide == null ? buttons + 1 : buttons;
     }
 
     private int getRightToolbarButtonX(int index) {
@@ -7606,14 +7834,14 @@ public class GuideScreen extends GuiContainer
             .isEmpty()) {
             if (!resourceTargetSelection.itemTargets()
                 .isEmpty()) document.append(LytParagraph.of(GuidebookText.FluidPages.text()));
-            buildTargetListDocument(resourceTargetSelection.fluidTargets()).getBlocks()
+            new ArrayList<>(buildTargetListDocument(resourceTargetSelection.fluidTargets()).getBlocks())
                 .forEach(document::append);
         }
         if (!resourceTargetSelection.itemTargets()
             .isEmpty()) {
             if (!resourceTargetSelection.fluidTargets()
                 .isEmpty()) document.append(LytParagraph.of(GuidebookText.ContainerPages.text()));
-            buildTargetListDocument(resourceTargetSelection.itemTargets()).getBlocks()
+            new ArrayList<>(buildTargetListDocument(resourceTargetSelection.itemTargets()).getBlocks())
                 .forEach(document::append);
         }
         return document;
@@ -8057,6 +8285,7 @@ public class GuideScreen extends GuiContainer
     }
 
     private void recordHomeHistoryIfEligible() {
+        if (temporaryNavigation) return;
         if (localGuide != null || currentRoute == null
             || !currentRoute.isContent()
             || currentAnchor == null

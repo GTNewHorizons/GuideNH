@@ -5,12 +5,12 @@ import java.util.List;
 
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.util.StatCollector;
 
 import org.lwjgl.opengl.GL11;
 
 import com.hfstudio.guidenh.config.ModConfig;
 import com.hfstudio.guidenh.guide.color.ColorUtils;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 
 import lombok.Setter;
 
@@ -326,7 +326,7 @@ public class DebugControlPanel {
     }
 
     private String translateKey(String key) {
-        String translated = StatCollector.translateToLocal(key);
+        String translated = GuideLanguage.text(key);
         return translated.equals(key) ? key.replace("guidenh.debug.menu.", "")
             .replace("_", " ") : translated;
     }

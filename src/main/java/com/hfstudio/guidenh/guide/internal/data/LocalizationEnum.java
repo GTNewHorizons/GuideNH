@@ -1,17 +1,17 @@
 package com.hfstudio.guidenh.guide.internal.data;
 
-import net.minecraft.util.StatCollector;
+import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 
 public interface LocalizationEnum {
 
     String getTranslationKey();
 
     default String text() {
-        return StatCollector.translateToLocal(getTranslationKey());
+        return GuideLanguage.text(getTranslationKey());
     }
 
     default String text(Object... args) {
-        return StatCollector.translateToLocalFormatted(getTranslationKey(), args);
+        return GuideLanguage.format(getTranslationKey(), args);
     }
 
     default String withSuffix(String suffix) {

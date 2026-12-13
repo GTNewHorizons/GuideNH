@@ -3,6 +3,7 @@ package com.hfstudio.guidenh.network;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 
+import com.hfstudio.guidenh.capture.server.CaptureServerCoordinator;
 import com.hfstudio.guidenh.guide.internal.structure.GuideNhStructureRuntime;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -25,8 +26,13 @@ public class GuideNhNetworkEvents {
     public void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         EntityPlayer player = event.player;
         if (player instanceof EntityPlayerMP) {
+            GuideNhStructureRequestHandler.clearTransfers(player.getUniqueID());
+            GuideNhServerRequests.instance()
+                .clear(player.getUniqueID());
             GuideNhStructureRuntime.getServerSessionStore()
                 .clear(player.getUniqueID());
+            CaptureServerCoordinator.instance()
+                .release((EntityPlayerMP) player, false);
         }
     }
 }
