@@ -60,7 +60,7 @@ import com.hfstudio.guidenh.guide.internal.host.scripts.StructureScript;
 import com.hfstudio.guidenh.guide.internal.host.scripts.SubPagesScript;
 import com.hfstudio.guidenh.guide.internal.host.scripts.TooltipScript;
 import com.hfstudio.guidenh.guide.internal.item.RegionWandSelection;
-import com.hfstudio.guidenh.guide.internal.mermaid.flowchart.ElkWarmupWorkItem;
+import com.hfstudio.guidenh.guide.internal.mermaid.flowchart.ElkLayoutStrategy;
 import com.hfstudio.guidenh.guide.internal.scene.GuidebookFakeRenderEnvironment;
 import com.hfstudio.guidenh.guide.internal.scheduler.DevWatchWorkItem;
 import com.hfstudio.guidenh.guide.internal.scheduler.MasterScheduler;
@@ -165,8 +165,9 @@ public class ClientProxy extends CommonProxy {
             .submit(new LytHostWorkItem(lytHost));
         MasterScheduler.getInstance()
             .submit(new SearchIndexWorkItem());
-        MasterScheduler.getInstance()
-            .submit(new ElkWarmupWorkItem());
+        Thread layoutWarmup = new Thread(ElkLayoutStrategy::warmup, "GuideNH ELK warmup");
+        layoutWarmup.setDaemon(true);
+        layoutWarmup.start();
 
         lytHost.registerScript("CommandLink", new CommandLinkScript());
         lytHost.registerScript("Img", new ImageScript());
