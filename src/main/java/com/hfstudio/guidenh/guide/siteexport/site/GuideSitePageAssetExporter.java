@@ -103,12 +103,20 @@ public class GuideSitePageAssetExporter {
         if (assetId == null) {
             return "";
         }
+        String extension = extensionOf(assetId);
+        if (!MEDIA_EXTENSIONS.contains(extension)) {
+            GuideDebugLog.debug(
+                "[GuideNH] [GuideSitePageAssetExporter] Skipped {} resource {} with an unsupported extension",
+                bucket,
+                assetId);
+            return "";
+        }
         try {
             byte[] content = assetLoader.load(assetId);
             if (content == null || content.length == 0) {
                 return "";
             }
-            String exportedPath = assets.writeShared(bucket, extensionOf(assetId), content);
+            String exportedPath = assets.writeShared(bucket, extension, content);
             return ROOT_PREFIX + exportedPath;
         } catch (Exception e) {
             GuideDebugLog
@@ -127,9 +135,8 @@ public class GuideSitePageAssetExporter {
     private String extensionOf(ResourceLocation assetId) {
         String path = assetId.getResourcePath();
         int dot = path.lastIndexOf('.');
-        String extension = dot < 0 ? ""
+        return dot < 0 ? ""
             : path.substring(dot)
                 .toLowerCase(Locale.ROOT);
-        return MEDIA_EXTENSIONS.contains(extension) ? extension : ".bin";
     }
 }
