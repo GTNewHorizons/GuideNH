@@ -25,7 +25,7 @@
 
 | 参数 | 说明 |
 | --- | --- |
-| `--out <dir>` | 输出目录。默认是 `screenshots/structurelib/<timestamp>/` 或 `screenshots/gameScene/<timestamp>/`。 |
+| `--out <dir>` | 输出目录，必须位于 `screenshots` 内。默认是 `screenshots/structurelib/<timestamp>/` 或 `screenshots/gameScene/<timestamp>/`。 |
 | `--pixelsPerBlock <int>` | 每个世界方块对应的像素密度。默认是 `128`。 |
 | `--scale <float>` | 乘到 `pixelsPerBlock` 上的缩放倍率。 |
 | `--layers <expr\|each\|all>` | 控制渲染哪些 Y 层。默认是 `all`。 |
