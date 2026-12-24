@@ -9,8 +9,10 @@ export function escapeHtml(value) {
 
 export const DUPLICATE_ATTRIBUTES = Symbol("duplicateAttributes");
 
+const FORBIDDEN_ATTRIBUTE_NAMES = new Set(["__proto__", "constructor", "prototype"]);
+
 export function parseAttributes(source) {
-  const attributes = {};
+  const attributes = Object.create(null);
   const text = String(source || "");
   let index = 0;
   while (index < text.length) {
@@ -20,17 +22,18 @@ export function parseAttributes(source) {
     while (index < text.length && /[:@\w-]/.test(text[index])) index += 1;
     if (nameStart === index) { index += 1; continue; }
     const name = text.slice(nameStart, index);
-    if (Object.hasOwn(attributes, name)) {
+    const blocked = FORBIDDEN_ATTRIBUTE_NAMES.has(name);
+    if (!blocked && Object.hasOwn(attributes, name)) {
       if (!attributes[DUPLICATE_ATTRIBUTES]) Object.defineProperty(attributes, DUPLICATE_ATTRIBUTES, { value: [] });
       attributes[DUPLICATE_ATTRIBUTES].push(name);
     }
     while (index < text.length && /\s/.test(text[index])) index += 1;
-    if (text[index] !== "=") { attributes[name] = true; continue; }
+    if (text[index] !== "=") { if (!blocked) attributes[name] = true; continue; }
     index += 1;
     while (index < text.length && /\s/.test(text[index])) index += 1;
     const quoted = text[index] === '"' || text[index] === "'";
     const value = readAttributeValue(text, index);
-    attributes[name] = normalizeAttributeValue(value.value, quoted);
+    if (!blocked) attributes[name] = normalizeAttributeValue(value.value, quoted);
     index = value.end;
   }
   return attributes;

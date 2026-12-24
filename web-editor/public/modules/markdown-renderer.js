@@ -37,8 +37,14 @@ export function parseFrontmatter(source) {
   return { attributes, ...parsed };
 }
 
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeKey(key) {
+  return Boolean(key) && !FORBIDDEN_KEYS.has(key);
+}
+
 function parseSimpleYaml(source) {
-  const attributes = {};
+  const attributes = Object.create(null);
   const stack = [{ indent: -1, value: attributes }];
   let pending = null;
   for (const line of source.split("\n")) {
@@ -54,7 +60,8 @@ function parseSimpleYaml(source) {
       if (Array.isArray(stack.at(-1).value)) {
         const pair = list[1].match(/^([\w-]+):\s*(.*)$/);
         if (pair) {
-          const value = { [pair[1]]: stripYamlValue(pair[2]) };
+          const value = Object.create(null);
+          if (isSafeKey(pair[1])) value[pair[1]] = stripYamlValue(pair[2]);
           stack.at(-1).value.push(value);
           stack.push({ indent, value });
         } else stack.at(-1).value.push(stripYamlValue(list[1]));
@@ -64,12 +71,13 @@ function parseSimpleYaml(source) {
     const entry = line.match(/^\s*([\w-]+):\s*(.*)$/);
     if (!entry) continue;
     const key = entry[1];
+    if (!isSafeKey(key)) continue;
     const value = entry[2].trim();
     while (stack.length > 1 && stack.at(-1).indent >= indent) stack.pop();
     const target = stack.at(-1).value;
     pending = null;
     if (!value) {
-      target[key] = {};
+      target[key] = Object.create(null);
       pending = { indent, parent: target, key };
       stack.push({ indent, value: target[key] });
     } else target[key] = stripYamlValue(value);
@@ -399,17 +407,17 @@ function splitTableRow(line) {
 }
 
 function collectTableAttributeDefinitions(lines) {
-  const definitions = {};
+  const definitions = Object.create(null);
   for (const line of lines) {
     const match = line.match(/^\s*\{:\s*([A-Za-z][\w-]*)\s*:\s*(.*?)\s*}\s*$/);
-    if (!match) continue;
+    if (!match || !isSafeKey(match[1])) continue;
     definitions[match[1]] = `${definitions[match[1]] || ""} ${match[2]}`.trim();
   }
   return definitions;
 }
 
 function parseTableIal(text, definitions, depth = 0) {
-  const attributes = {};
+  const attributes = Object.create(null);
   if (!text || depth > 8) return attributes;
   const tokens = String(text).match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) || [];
   for (const token of tokens) {
@@ -421,7 +429,7 @@ function parseTableIal(text, definitions, depth = 0) {
         const key = token.slice(0, equals).toLowerCase();
         const value = token.slice(equals + 1).replace(/^(?:"(.*)"|'(.*)')$/, (_match, doubleValue, singleValue) => doubleValue ?? singleValue ?? "");
         if (["id", "class", "style", "align", "valign", "color", "bgcolor", "background", "widths"].includes(key)) attributes[key] = value;
-      } else if (definitions[token]) Object.assign(attributes, parseTableIal(definitions[token], definitions, depth + 1));
+      } else if (isSafeKey(token) && Object.prototype.hasOwnProperty.call(definitions, token)) Object.assign(attributes, parseTableIal(definitions[token], definitions, depth + 1));
     }
   }
   return attributes;
