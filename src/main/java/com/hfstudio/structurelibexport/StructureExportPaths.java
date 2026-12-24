@@ -30,7 +30,7 @@ public class StructureExportPaths {
         if (Files.isRegularFile(configRelative)) {
             return configRelative;
         }
-        throw new CommandException("Structure export config not found: " + rawPath);
+        throw new CommandException("Structure export config not found: %s", rawPath);
     }
 
     private static Path resolveInside(Path root, String rawPath) throws CommandException {
@@ -39,7 +39,7 @@ public class StructureExportPaths {
                 Paths.get(rawPath.trim())
                     .toAbsolutePath());
         } catch (IOException | IllegalArgumentException e) {
-            throw new CommandException("Invalid structure export path: " + e.getMessage());
+            throw new CommandException("Invalid structure export path: %s", e.getMessage());
         }
     }
 }

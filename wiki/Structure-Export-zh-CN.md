@@ -37,7 +37,7 @@
 | `--batchSize <int>` | 每完成多少个结果就刷新一次 `manifest.json`。默认是 `16`。 |
 | `--force` | 允许生成超过 256 张截图。 |
 | `--dry-run` | 只生成计划和 manifest，不写 PNG。 |
-| `--config <file>` / `@file.json` | 读取 JSON 配置。 |
+| `--config <file>` / `@file.json` | 从游戏目录或 `config/guidenh/structure_exports` 读取 JSON 配置。 |
 
 ## StructureLib 参数
 

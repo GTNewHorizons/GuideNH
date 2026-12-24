@@ -37,7 +37,7 @@ For `gameScene`, no positional selector is used. It exports every GameScene comp
 | `--batchSize <int>` | Flushes `manifest.json` after this many completed results. Default: `16`. |
 | `--force` | Allows more than 256 generated screenshots. |
 | `--dry-run` | Builds the plan and manifest without writing PNG files. |
-| `--config <file>` / `@file.json` | Loads JSON configuration. |
+| `--config <file>` / `@file.json` | Loads JSON configuration from the game directory or `config/guidenh/structure_exports`. |
 
 ## StructureLib Parameters
 

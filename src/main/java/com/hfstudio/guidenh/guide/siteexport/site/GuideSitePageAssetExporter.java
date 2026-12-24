@@ -2,7 +2,9 @@ package com.hfstudio.guidenh.guide.siteexport.site;
 
 import java.net.URI;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.util.ResourceLocation;
 
@@ -14,6 +16,8 @@ import com.hfstudio.guidenh.guide.scene.support.GuideDebugLog;
 public class GuideSitePageAssetExporter {
 
     public static final String ROOT_PREFIX = "{{root}}/";
+    private static final Set<String> MEDIA_EXTENSIONS = Set
+        .of(".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".ogg", ".mp3", ".wav");
 
     public interface AssetLoader {
 
@@ -123,9 +127,9 @@ public class GuideSitePageAssetExporter {
     private String extensionOf(ResourceLocation assetId) {
         String path = assetId.getResourcePath();
         int dot = path.lastIndexOf('.');
-        if (dot < 0 || dot == path.length() - 1) {
-            return ".bin";
-        }
-        return path.substring(dot);
+        String extension = dot < 0 ? ""
+            : path.substring(dot)
+                .toLowerCase(Locale.ROOT);
+        return MEDIA_EXTENSIONS.contains(extension) ? extension : ".bin";
     }
 }

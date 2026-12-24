@@ -210,7 +210,11 @@ public class GuidePageLangDumpTask {
                 .resolve("lang")
                 .resolve(
                     entry.getKey()
-                        .language() + ".lang");
+                        .language() + ".lang")
+                .normalize();
+            if (!target.startsWith(outDir)) {
+                throw new IOException("Language file leaves " + outDir);
+            }
             Files.createDirectories(target.getParent());
 
             List<String> lines = new ArrayList<>();
