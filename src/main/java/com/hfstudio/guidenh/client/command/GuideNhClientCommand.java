@@ -34,6 +34,7 @@ import com.hfstudio.guidenh.guide.internal.item.RegionWandExporter;
 import com.hfstudio.guidenh.guide.internal.item.RegionWandSelection;
 import com.hfstudio.guidenh.guide.internal.localization.GuidePageLangDumpOutputPaths;
 import com.hfstudio.guidenh.guide.internal.localization.GuidePageLangDumpTask;
+import com.hfstudio.guidenh.guide.internal.resource.GuideLocalPathPolicy;
 import com.hfstudio.guidenh.guide.internal.structure.GuideStructureCoordinateParser;
 import com.hfstudio.guidenh.guide.internal.structure.GuideStructureVolume;
 import com.hfstudio.guidenh.guide.siteexport.ExportTask;
@@ -227,10 +228,10 @@ public class GuideNhClientCommand extends CommandBase {
             send(sender, GuidebookText.CommandGuideNotFound, guideId);
             return;
         }
-        Path outDir = Paths.get(args[2])
-            .toAbsolutePath();
-        send(sender, GuidebookText.CommandExportStart, guideId, outDir);
         try {
+            Path outDir = new GuideLocalPathPolicy(Paths.get("config", "guidenh", "guide-export"))
+                .resolveForWrite(Paths.get(args[2]));
+            send(sender, GuidebookText.CommandExportStart, guideId, outDir);
             ExportTask.Result result = new ExportTask(guide, outDir).run();
             send(
                 sender,
@@ -246,11 +247,11 @@ public class GuideNhClientCommand extends CommandBase {
 
     private void exportSite(ICommandSender sender, String[] args) {
         ExportSiteCommandOptions commandOptions = parseExportSiteCommandOptions(args);
-        Path outDir = GuideSiteOutputPaths
-            .resolveRequestedOrDefault(commandOptions.outDirArgument, Paths.get(""), LocalDateTime.now());
         long startedAt = System.nanoTime();
-        send(sender, GuidebookText.CommandExportSiteStart, outDir);
         try {
+            Path outDir = GuideSiteOutputPaths
+                .resolveRequestedOrDefault(commandOptions.outDirArgument, Paths.get(""), LocalDateTime.now());
+            send(sender, GuidebookText.CommandExportSiteStart, outDir);
             GuideSiteExportTask.Result result = new GuideSiteExportTask(
                 outDir,
                 new GuideSiteExportOptions(commandOptions.exportPonderEveryTick)).run();
@@ -385,10 +386,10 @@ public class GuideNhClientCommand extends CommandBase {
 
     private void dumpPageLang(ICommandSender sender, String[] args) {
         String outDirArgument = args.length >= 2 ? args[1] : null;
-        Path outDir = GuidePageLangDumpOutputPaths
-            .resolveRequestedOrDefault(outDirArgument, Paths.get(""), LocalDateTime.now());
-        send(sender, GuidebookText.CommandDumpPageLangStart, outDir);
         try {
+            Path outDir = GuidePageLangDumpOutputPaths
+                .resolveRequestedOrDefault(outDirArgument, Paths.get(""), LocalDateTime.now());
+            send(sender, GuidebookText.CommandDumpPageLangStart, outDir);
             GuidePageLangDumpTask.Result result = new GuidePageLangDumpTask(outDir).run();
             send(
                 sender,
