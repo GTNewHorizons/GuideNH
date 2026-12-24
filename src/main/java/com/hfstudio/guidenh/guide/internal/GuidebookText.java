@@ -383,6 +383,7 @@ public enum GuidebookText implements LocalizationEnum {
     CommandSearchResults,
     CommandSearchResult,
     CommandSearchFailure,
+    CommandExportConfirm,
     CommandExportStart,
     CommandExportSuccess,
     CommandExportFailure,

@@ -3,6 +3,7 @@ package com.hfstudio.guidenh.guide.siteexport;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -14,12 +15,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.item.Item;
 import net.minecraft.util.ResourceLocation;
 
-import org.jetbrains.annotations.Nullable;
-
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.hfstudio.guidenh.guide.Guide;
 import com.hfstudio.guidenh.guide.compiler.ParsedGuidePage;
+import com.hfstudio.guidenh.guide.internal.resource.GuideExportPaths;
 import com.hfstudio.guidenh.guide.internal.resource.GuideResourceAccess;
 import com.hfstudio.guidenh.guide.scene.support.GuideDebugLog;
 
@@ -40,7 +40,7 @@ public class ExportTask {
     }
 
     public Result run() throws IOException {
-        Files.createDirectories(outDir);
+        GuideExportPaths.prepareDirectory(outDir);
         Path pagesDir = outDir.resolve("pages");
         Files.createDirectories(pagesDir);
 
@@ -49,19 +49,10 @@ public class ExportTask {
         int failed = 0;
 
         for (ParsedGuidePage page : guide.getPages()) {
-            Path rel = containedPath(
-                pagesDir,
-                page.getId()
-                    .getResourceDomain(),
-                page.getId()
-                    .getResourcePath() + ".json");
-            if (rel == null) {
-                GuideDebugLog
-                    .warnAlways("[GuideNH] [ExportTask] Skipping page outside the export directory: {}", page.getId());
-                failed++;
-                continue;
-            }
             try {
+                ResourceLocation id = page.getId();
+                Path rel = GuideExportPaths
+                    .resolve(pagesDir, id.getResourceDomain() + "/" + id.getResourcePath() + ".json");
                 PageJsonWriter.write(page, rel);
                 pageIds.add(
                     page.getId()
@@ -79,21 +70,17 @@ public class ExportTask {
             Path assetsDir = outDir.resolve("assets");
             for (ResourceLocation id : collector.textures) {
                 try {
+                    String extension = GuideExportMedia.IMAGE.extension(id.getResourcePath());
+                    if (extension.isEmpty()) continue;
+                    Path dest = GuideExportPaths
+                        .resolve(assetsDir, id.getResourceDomain() + "/" + id.getResourcePath());
                     byte[] bytes = GuideResourceAccess.readBytes(mc.getResourceManager(), id);
-                    if (bytes == null) {
-                        continue;
-                    }
-                    Path dest = containedPath(assetsDir, id.getResourceDomain(), id.getResourcePath());
-                    if (dest == null) {
-                        GuideDebugLog
-                            .warnAlways("[GuideNH] [ExportTask] Skipping asset outside the export directory: {}", id);
-                        continue;
-                    }
+                    if (!GuideExportMedia.matches(extension, bytes)) continue;
                     Files.createDirectories(dest.getParent());
-                    Files.write(dest, bytes);
+                    Files.write(dest, bytes, StandardOpenOption.CREATE_NEW);
                     assetsCopied++;
-                } catch (IOException e) {
-                    GuideDebugLog.warnAlways("[GuideNH] [ExportTask] Skipping missing asset {}", id, e);
+                } catch (IOException | IllegalArgumentException e) {
+                    GuideDebugLog.warnAlways("[GuideNH] [ExportTask] Skipping unavailable asset {}", id, e);
                 }
             }
         }
@@ -106,19 +93,9 @@ public class ExportTask {
                 .toString());
         index.put("pages", pageIds);
         index.put("assetsCopied", assetsCopied);
-        Files.writeString(outDir.resolve("index.json"), GSON.toJson(index));
+        Files.writeString(outDir.resolve("index.json"), GSON.toJson(index), StandardOpenOption.CREATE_NEW);
 
         return new Result(ok, failed, assetsCopied, outDir);
-    }
-
-    @Nullable
-    private static Path containedPath(Path root, String namespace, String path) {
-        Path normalizedRoot = root.toAbsolutePath()
-            .normalize();
-        Path candidate = normalizedRoot.resolve(namespace)
-            .resolve(path)
-            .normalize();
-        return candidate.startsWith(normalizedRoot) ? candidate : null;
     }
 
     public ResourceExporter getExporter() {
@@ -129,8 +106,8 @@ public class ExportTask {
 
     public class Collector implements ResourceExporter {
 
-        final Set<ResourceLocation> textures = new HashSet<>();
-        final Set<Item> items = new HashSet<>();
+        private final Set<ResourceLocation> textures = new HashSet<>();
+        private final Set<Item> items = new HashSet<>();
 
         @Override
         public Path getOutDir() {

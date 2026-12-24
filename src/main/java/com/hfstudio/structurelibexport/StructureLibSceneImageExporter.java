@@ -5,6 +5,7 @@ import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 
 import javax.imageio.ImageIO;
@@ -68,8 +69,10 @@ public class StructureLibSceneImageExporter {
         BufferedImage image = render(level, camera, layers, annotations, overlays, background, width, height);
         try {
             Files.createDirectories(target.getParent());
-            if (!ImageIO.write(image, "png", target.toFile())) {
-                throw new IllegalStateException("ImageIO could not encode PNG.");
+            try (var output = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW)) {
+                if (!ImageIO.write(image, "png", output)) {
+                    throw new IllegalStateException("ImageIO could not encode PNG.");
+                }
             }
             return new ExportedImage(target, image.getWidth(), image.getHeight());
         } finally {

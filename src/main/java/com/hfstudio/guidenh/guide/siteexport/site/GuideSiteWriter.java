@@ -1,7 +1,6 @@
 package com.hfstudio.guidenh.guide.siteexport.site;
 
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.net.JarURLConnection;
 import java.net.URL;
@@ -9,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
@@ -31,6 +30,7 @@ import com.google.gson.GsonBuilder;
 import com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil;
 import com.hfstudio.guidenh.guide.GuidePageIcon;
 import com.hfstudio.guidenh.guide.internal.MutableGuide;
+import com.hfstudio.guidenh.guide.internal.resource.GuideExportPaths;
 import com.hfstudio.guidenh.guide.internal.util.LangUtil;
 import com.hfstudio.guidenh.guide.navigation.NavigationNode;
 import com.hfstudio.guidenh.guide.navigation.NavigationTree;
@@ -49,7 +49,8 @@ public class GuideSiteWriter {
             Files.writeString(
                 siteConfig,
                 "{\n  \"headerLink\": \"\",\n  \"fluidUnit\": \"" + NumberFormatUtil.getFluidUnit() + "\"\n}\n",
-                StandardCharsets.UTF_8);
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE_NEW);
         }
         writeResource(outDir.resolve("SITE-CONFIG.md"), "/assets/guidenh/siteexport/SITE-CONFIG.md");
         writeResource(outDir.resolve("_site/gtnh-favicon.svg"), "/assets/guidenh/siteexport/gtnh-favicon.svg");
@@ -65,7 +66,7 @@ public class GuideSiteWriter {
         List<String> localeCodes = availableSiteLocales(localeRoot);
         Path localeIndex = outDir.resolve("_site/lang/index.json");
         Files.createDirectories(localeIndex.getParent());
-        Files.writeString(localeIndex, GSON.toJson(localeCodes), StandardCharsets.UTF_8);
+        Files.writeString(localeIndex, GSON.toJson(localeCodes), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
         for (String localeCode : localeCodes) {
             writeResource(outDir.resolve("_site/lang/" + localeCode + ".json"), localeRoot + localeCode + ".json");
         }
@@ -154,33 +155,11 @@ public class GuideSiteWriter {
         writeNpmPackageFiles(outDir);
     }
 
-    public void cleanupGeneratedOutputs(Path outDir) throws Exception {
-        Path normalizedOutDir = outDir.toAbsolutePath()
-            .normalize();
-        deleteRecursively(normalizedOutDir.resolve("_site"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("_res"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("_data"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("guides"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("index.html"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("package.json"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("package-lock.json"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("scripts"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("dist"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("start.bat"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("start.sh"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("stop.bat"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("stop.sh"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve(".guidenh-site-server.pid"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve(".guidenh-site-server.state"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve(".guidenh-site-server"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("export-report.json"), normalizedOutDir);
-        deleteRecursively(normalizedOutDir.resolve("export-failures.log"), normalizedOutDir);
-    }
-
     public void writePage(Path outDir, String namespace, String guidePath, String language, String pageRelativeFile,
         String langSwitcherHtml, String sidebarHtml, String contentHtml, List<String> templateHtml, String title)
         throws Exception {
-        Path pagePath = containedPagePath(outDir, namespace, guidePath, language, pageRelativeFile);
+        Path pagePath = GuideExportPaths
+            .resolve(outDir.resolve("guides"), String.join("/", namespace, guidePath, language, pageRelativeFile));
         Files.createDirectories(pagePath.getParent());
 
         if (pageLayout == null) {
@@ -193,33 +172,21 @@ public class GuideSiteWriter {
             .replace("{{content}}", contentHtml + String.join("", templateHtml))
             .replace(GuideSitePageAssetExporter.ROOT_PREFIX, "./");
         layout = layout.replace("{{base}}", relativeRoot(outDir, pagePath) + "/");
-        Files.writeString(pagePath, layout);
+        Files.writeString(pagePath, layout, StandardOpenOption.CREATE_NEW);
     }
 
     public void writeNavigationIndex(Path outDir, String namespace, String guidePath, String language, String json)
         throws Exception {
-        Path path = outDir.resolve(Paths.get("_data", "nav", namespace, guidePath, language + ".json"));
+        Path path = GuideExportPaths
+            .resolve(outDir.resolve("_data/nav"), String.join("/", namespace, guidePath, language + ".json"));
         Files.createDirectories(path.getParent());
-        Files.writeString(path, json);
-    }
-
-    private static Path containedPagePath(Path outDir, String namespace, String guidePath, String language,
-        String pageRelativeFile) throws Exception {
-        Path root = outDir.toAbsolutePath()
-            .normalize();
-        Path pagePath = root.resolve(Paths.get("guides", namespace, guidePath, language))
-            .resolve(pageRelativeFile)
-            .normalize();
-        if (!pagePath.startsWith(root)) {
-            throw new IOException("Refusing to write a page outside the export directory: " + pageRelativeFile);
-        }
-        return pagePath;
+        Files.writeString(path, json, StandardOpenOption.CREATE_NEW);
     }
 
     public void writeSearchIndex(Path outDir, String language, String json) throws Exception {
-        Path path = outDir.resolve(Paths.get("_data", "search", language + ".json.gz"));
+        Path path = GuideExportPaths.resolve(outDir.resolve("_data/search"), language + ".json.gz");
         Files.createDirectories(path.getParent());
-        try (GZIPOutputStream gzip = new GZIPOutputStream(Files.newOutputStream(path)) {
+        try (GZIPOutputStream gzip = new GZIPOutputStream(Files.newOutputStream(path, StandardOpenOption.CREATE_NEW)) {
 
             {
                 def.setLevel(Deflater.BEST_SPEED);
@@ -230,7 +197,7 @@ public class GuideSiteWriter {
     }
 
     public void writeReport(Path outDir, String json) throws Exception {
-        Files.writeString(outDir.resolve("export-report.json"), json);
+        Files.writeString(outDir.resolve("export-report.json"), json, StandardOpenOption.CREATE_NEW);
     }
 
     public void writeLandingPage(Path outDir, Map<String, String> landingPagesByLanguage, String title,
@@ -259,11 +226,11 @@ public class GuideSiteWriter {
                 + escapeHtml(uiText.siteExportOpenGuide())
                 + "</a></p><script type=\"module\" src=\"./_site/landing.js\"></script></body></html>";
         }
-        Files.writeString(outDir.resolve("index.html"), html);
+        Files.writeString(outDir.resolve("index.html"), html, StandardOpenOption.CREATE_NEW);
     }
 
     public void writeExternalLinkPage(Path outDir, String language) throws Exception {
-        Path pagePath = outDir.resolve(Paths.get(GuideSiteLocalizedText.externalLinkPagePath(language)));
+        Path pagePath = GuideExportPaths.resolve(outDir, GuideSiteLocalizedText.externalLinkPagePath(language));
         Files.createDirectories(pagePath.getParent());
         GuideSiteLocalizedText uiText = GuideSiteLocalizedText.resolve();
         String html = """
@@ -309,7 +276,7 @@ public class GuideSiteWriter {
             .replace("{{message}}", escapeHtml(uiText.externalLinkMessage()))
             .replace("{{open}}", escapeHtml(uiText.externalLinkOpen()))
             .replace("{{back}}", escapeHtml(uiText.externalLinkBack()));
-        Files.writeString(pagePath, html);
+        Files.writeString(pagePath, html, StandardOpenOption.CREATE_NEW);
     }
 
     public String pageUrl(String namespace, String guidePath, String language, String pageRelativeFile) {
@@ -749,7 +716,9 @@ public class GuideSiteWriter {
             return ".";
         }
 
-        String relative = pageParent.relativize(outDir)
+        String relative = pageParent.relativize(
+            outDir.toAbsolutePath()
+                .normalize())
             .toString()
             .replace('\\', '/');
         return relative.isEmpty() ? "." : relative;
@@ -779,30 +748,7 @@ public class GuideSiteWriter {
             if (in == null) {
                 throw new IllegalStateException("Missing resource " + resourcePath);
             }
-            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(in, target);
         }
-    }
-
-    private void deleteRecursively(Path target, Path outDir) throws Exception {
-        Path normalizedTarget = target.toAbsolutePath()
-            .normalize();
-        if (!normalizedTarget.startsWith(outDir)) {
-            throw new IllegalArgumentException("Refusing to delete path outside export directory: " + normalizedTarget);
-        }
-        if (!Files.exists(normalizedTarget)) {
-            return;
-        }
-
-        if (Files.isDirectory(normalizedTarget)) {
-            try (Stream<Path> stream = Files.walk(normalizedTarget)) {
-                for (Path path : stream.sorted(Comparator.reverseOrder())
-                    .toList()) {
-                    Files.deleteIfExists(path);
-                }
-            }
-            return;
-        }
-
-        Files.deleteIfExists(normalizedTarget);
     }
 }

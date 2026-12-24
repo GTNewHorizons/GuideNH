@@ -62,6 +62,7 @@ import com.hfstudio.guidenh.guide.internal.host.scripts.BlockImageScript;
 import com.hfstudio.guidenh.guide.internal.host.scripts.SceneScript;
 import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.recipe.RecipeCache;
+import com.hfstudio.guidenh.guide.internal.resource.GuideExportPaths;
 import com.hfstudio.guidenh.guide.internal.resource.GuideResourceAccess;
 import com.hfstudio.guidenh.guide.internal.util.LangUtil;
 import com.hfstudio.guidenh.guide.mediawiki.MediaWikiListContext;
@@ -138,7 +139,7 @@ public class GuideSiteExportTask {
         long startedAt = System.nanoTime();
         try (GuideDebugLog.DiagnosticScope diagnostics = GuideDebugLog.pushDiagnostics()) {
             try {
-                Files.createDirectories(outDir);
+                GuideExportPaths.prepareDirectory(outDir);
                 return runExport(diagnostics)
                     .withDurationMillis(TimeUnit.NANOSECONDS.toMillis(Math.max(0L, System.nanoTime() - startedAt)));
             } catch (Exception | Error failure) {
@@ -150,7 +151,6 @@ public class GuideSiteExportTask {
 
     private Result runExport(GuideDebugLog.DiagnosticScope diagnostics) throws Exception {
         GuideSiteWriter writer = new GuideSiteWriter();
-        writer.cleanupGeneratedOutputs(outDir);
         GuideSiteSearchTextExtractor searchExtractor = new GuideSiteSearchTextExtractor();
         MediaWikiSpecialDataIndexer mediaWikiIndexer = new MediaWikiSpecialDataIndexer();
         GuideSiteAssetRegistry assets = new GuideSiteAssetRegistry(outDir);

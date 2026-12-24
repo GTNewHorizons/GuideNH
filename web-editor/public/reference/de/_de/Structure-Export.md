@@ -27,7 +27,7 @@ For `gameScene`, no positional selector is used. It exports every GameScene comp
 
 | Parameter | Description |
 | --- | --- |
-| `--out <dir>` | Output directory. Defaults to `screenshots/structurelib/<timestamp>/` or `screenshots/gameScene/<timestamp>/`. |
+| `--out <dir>` | Choose a new or empty subfolder of `screenshots/structurelib/` or `screenshots/gameScene/`. The default name is a timestamp. |
 | `--pixelsPerBlock <int>` | Pixel density per world block. Default: `128`. |
 | `--scale <float>` | Multiplies `pixelsPerBlock`. |
 | `--layers <expr\|each\|all>` | Layer visibility. Default: `all`. |
@@ -146,7 +146,7 @@ StructureLib example:
 ```json
 {
   "controller": "gregtech:gt.blockmachines:1234",
-  "out": "screenshots/structurelib/demo",
+  "out": "demo",
   "pixelsPerBlock": 128,
   "scale": 1.0,
   "tier": "1-4",
@@ -171,7 +171,7 @@ GameScene example:
 
 ```json
 {
-  "out": "screenshots/gameScene/demo",
+  "out": "demo",
   "pixelsPerBlock": 128,
   "scale": 1.0,
   "layers": "all",
@@ -192,7 +192,7 @@ Run configs with:
 /exportStructure gameScene @my_gamescene_export.json
 ```
 
-Relative config paths are searched from the current working directory and `config/guidenh/structure_exports/`.
+Save UTF-8 JSON files up to 1 MiB under `config/guidenh/structure_exports/`. Use relative names for `--config` and `@file.json`. The JSON field `out` follows the same rules as `--out`. Confirm the export in the client, including for `--dry-run`.
 
 ## Output And Manifest
 
