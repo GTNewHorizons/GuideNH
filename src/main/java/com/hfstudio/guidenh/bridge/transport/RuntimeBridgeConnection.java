@@ -181,10 +181,11 @@ public class RuntimeBridgeConnection implements Runnable {
     }
 
     private BridgeEnvelope handleHello(BridgeEnvelope envelope) {
-        String token = envelope.getPayload() != null && envelope.getPayload()
-            .has("token") ? envelope.getPayload()
-                .get("token")
-                .getAsString() : "";
+        var tokenElement = envelope.getPayload() != null ? envelope.getPayload()
+            .get("token") : null;
+        String token = tokenElement != null && tokenElement.isJsonPrimitive()
+            && tokenElement.getAsJsonPrimitive()
+                .isString() ? tokenElement.getAsString() : "";
         if (!authenticator.matches(token)) {
             authenticated = false;
             GuideDebugLog.warnAlways("GuideNH runtime bridge authentication failed for {}", describeRemote());

@@ -114,7 +114,7 @@ GuideNH 本身沒有再額外給這類頁面 key 施加字元上限。Minecraft 
 
 ## 資源查詢順序
 
-指南資源使用稍微更豐富的回退順序：
+指南資源使用更為細緻的回退順序：
 
 1. `_<current language>/<path>`
 2. 若當前語言不是指南預設語言，則嘗試 `_<default language>/<path>`

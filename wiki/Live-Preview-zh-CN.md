@@ -8,7 +8,7 @@ GuideNH 支持面向开发的实时预览流程。启用后，GuideNH 可以直�
 
 当你正在编辑 `wiki/resourcepack/` 或整合包资源包里的运行时指南内容，并希望在游戏内快速看到结果时，可以启用实时预览。
 
-它特别适合：
+该方式尤其适用于以下场景：
 
 - Markdown 内容修改
 - 导航结构调整
@@ -89,7 +89,7 @@ GuideNH 也支持更宽的开发源根目录：
 
 ## 推荐工作流
 
-预览仓库示例时，将下列路径换成你的仓库位置，并把这个 JVM 参数添加到游戏启动配置中：
+预览仓库示例时，请将下列路径替换为本地仓库路径，并将该 JVM 参数添加到游戏启动配置中：
 
 ```text
 -Dguideme.guidenh.guidenh.sources=E:/Github/GuideNH-NH/wiki/resourcepack/assets/guidenh/guidenh

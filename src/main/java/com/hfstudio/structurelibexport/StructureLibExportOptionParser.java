@@ -1,9 +1,6 @@
 package com.hfstudio.structurelibexport;
 
-import java.io.FileReader;
-import java.io.Reader;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,7 +41,8 @@ public class StructureLibExportOptionParser {
             String flag = arg.toLowerCase(Locale.ROOT);
             switch (flag) {
                 case "--config" -> loadConfig(builder, requireValue(effectiveArgs, ++i, arg));
-                case "--out" -> builder.outDir = Paths.get(requireValue(effectiveArgs, ++i, arg));
+                case "--out" -> builder.outDir = StructureExportPaths
+                    .parseOutput(requireValue(effectiveArgs, ++i, arg));
                 case "--pixelsperblock" -> builder.pixelsPerBlock = parseInt(
                     requireValue(effectiveArgs, ++i, arg),
                     arg);
@@ -85,9 +83,8 @@ public class StructureLibExportOptionParser {
     }
 
     private static void loadConfig(Builder builder, String rawPath) throws CommandException {
-        Path path = resolveConfigPath(rawPath);
-        try (Reader reader = new FileReader(path.toFile())) {
-            JsonElement rootElement = new JsonParser().parse(reader);
+        try {
+            JsonElement rootElement = new JsonParser().parse(StructureExportPaths.readConfig(rawPath));
             if (!rootElement.isJsonObject()) {
                 throw new CommandException("StructureLib export config root must be an object.");
             }
@@ -99,34 +96,12 @@ public class StructureLibExportOptionParser {
         }
     }
 
-    private static Path resolveConfigPath(String rawPath) throws CommandException {
-        if (rawPath == null || rawPath.trim()
-            .isEmpty()) {
-            throw new CommandException("Missing config path.");
-        }
-        Path requested = Paths.get(rawPath.trim());
-        if (requested.isAbsolute() && requested.toFile()
-            .isFile()) {
-            return requested;
-        }
-        if (requested.toFile()
-            .isFile()) {
-            return requested;
-        }
-        Path configRelative = Paths.get("config", "guidenh", "structure_exports", rawPath.trim());
-        if (configRelative.toFile()
-            .isFile()) {
-            return configRelative;
-        }
-        throw new CommandException("StructureLib export config not found: " + rawPath);
-    }
-
     private static void applyJson(Builder builder, JsonObject root) throws CommandException {
         if (root.has("controller")) {
             builder.controller = readString(root, "controller");
         }
         if (root.has("out")) {
-            builder.outDir = Paths.get(readString(root, "out"));
+            builder.outDir = StructureExportPaths.parseOutput(readString(root, "out"));
         }
         if (root.has("pixelsPerBlock")) {
             builder.pixelsPerBlock = root.get("pixelsPerBlock")

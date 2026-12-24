@@ -10,6 +10,7 @@ import org.jetbrains.annotations.Nullable;
 
 import com.hfstudio.guidenh.guide.compiler.IdUtils;
 import com.hfstudio.guidenh.guide.scene.support.GuideDebugLog;
+import com.hfstudio.guidenh.guide.siteexport.GuideExportMedia;
 
 public class GuideSitePageAssetExporter {
 
@@ -74,14 +75,15 @@ public class GuideSitePageAssetExporter {
     }
 
     public String exportResource(ResourceLocation assetId) {
-        return exportCached(assetId, "images", exportedResourcePaths);
+        return exportCached(assetId, "images", GuideExportMedia.IMAGE, exportedResourcePaths);
     }
 
     public String exportSound(ResourceLocation assetId) {
-        return exportCached(assetId, "sounds", exportedSoundPaths);
+        return exportCached(assetId, "sounds", GuideExportMedia.SOUND, exportedSoundPaths);
     }
 
-    private String exportCached(ResourceLocation assetId, String bucket, Map<ResourceLocation, String> cache) {
+    private String exportCached(ResourceLocation assetId, String bucket, GuideExportMedia media,
+        Map<ResourceLocation, String> cache) {
         if (assetId == null) {
             return "";
         }
@@ -90,21 +92,20 @@ public class GuideSitePageAssetExporter {
             return cached;
         }
 
-        String exportedPath = exportUncached(assetId, bucket);
+        String exportedPath = exportUncached(assetId, bucket, media);
         cache.put(assetId, exportedPath);
         return exportedPath;
     }
 
-    private String exportUncached(ResourceLocation assetId, String bucket) {
-        if (assetId == null) {
-            return "";
-        }
+    private String exportUncached(ResourceLocation assetId, String bucket, GuideExportMedia media) {
+        String extension = media.extension(assetId.getResourcePath());
+        if (extension.isEmpty()) return "";
         try {
             byte[] content = assetLoader.load(assetId);
-            if (content == null || content.length == 0) {
+            if (!GuideExportMedia.matches(extension, content)) {
                 return "";
             }
-            String exportedPath = assets.writeShared(bucket, extensionOf(assetId), content);
+            String exportedPath = assets.writeShared(bucket, extension, content);
             return ROOT_PREFIX + exportedPath;
         } catch (Exception e) {
             GuideDebugLog
@@ -118,14 +119,5 @@ public class GuideSitePageAssetExporter {
             return "";
         }
         return exportedPath.startsWith(ROOT_PREFIX) ? exportedPath.substring(ROOT_PREFIX.length()) : exportedPath;
-    }
-
-    private String extensionOf(ResourceLocation assetId) {
-        String path = assetId.getResourcePath();
-        int dot = path.lastIndexOf('.');
-        if (dot < 0 || dot == path.length() - 1) {
-            return ".bin";
-        }
-        return path.substring(dot);
     }
 }

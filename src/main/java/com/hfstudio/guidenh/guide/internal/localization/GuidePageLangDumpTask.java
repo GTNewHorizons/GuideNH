@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -20,6 +21,7 @@ import net.minecraft.util.ResourceLocation;
 import com.hfstudio.guidenh.guide.internal.GuideRegistry;
 import com.hfstudio.guidenh.guide.internal.MutableGuide;
 import com.hfstudio.guidenh.guide.internal.datadriven.DataDrivenGuideLoader;
+import com.hfstudio.guidenh.guide.internal.resource.GuideExportPaths;
 
 public class GuidePageLangDumpTask {
 
@@ -31,6 +33,7 @@ public class GuidePageLangDumpTask {
 
     public Result run() throws IOException {
         long startedAt = System.nanoTime();
+        GuideExportPaths.prepareDirectory(outDir);
         List<IResourcePack> resourcePacks = DataDrivenGuideLoader.getActiveResourcePacks();
         Map<PageDumpKey, String> localizedPages = collectLocalizedPages(resourcePacks);
         Map<LangFileTarget, LinkedHashMap<String, String>> entriesByFile = buildEntries(localizedPages);
@@ -203,14 +206,9 @@ public class GuidePageLangDumpTask {
 
     private void writeEntries(Map<LangFileTarget, LinkedHashMap<String, String>> entriesByFile) throws IOException {
         for (var entry : entriesByFile.entrySet()) {
-            Path target = outDir.resolve("assets")
-                .resolve(
-                    entry.getKey()
-                        .namespace())
-                .resolve("lang")
-                .resolve(
-                    entry.getKey()
-                        .language() + ".lang");
+            LangFileTarget file = entry.getKey();
+            Path target = GuideExportPaths
+                .resolve(outDir.resolve("assets"), file.namespace() + "/lang/" + file.language() + ".lang");
             Files.createDirectories(target.getParent());
 
             List<String> lines = new ArrayList<>();
@@ -224,7 +222,7 @@ public class GuidePageLangDumpTask {
                         + entry.getValue()
                             .get(key));
             }
-            Files.write(target, lines, StandardCharsets.UTF_8);
+            Files.write(target, lines, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
         }
     }
 

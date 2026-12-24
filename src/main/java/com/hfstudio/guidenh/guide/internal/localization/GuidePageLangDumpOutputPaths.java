@@ -1,11 +1,13 @@
 package com.hfstudio.guidenh.guide.internal.localization;
 
+import java.io.IOException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 import org.jetbrains.annotations.Nullable;
+
+import com.hfstudio.guidenh.guide.internal.resource.GuideExportPaths;
 
 public class GuidePageLangDumpOutputPaths {
 
@@ -13,16 +15,9 @@ public class GuidePageLangDumpOutputPaths {
 
     private GuidePageLangDumpOutputPaths() {}
 
-    public static Path resolveRequestedOrDefault(@Nullable String rawOutDir, Path workingRoot, LocalDateTime now) {
-        if (rawOutDir != null && !rawOutDir.trim()
-            .isEmpty()) {
-            return workingRoot.resolve(rawOutDir.trim())
-                .toAbsolutePath()
-                .normalize();
-        }
-
-        return workingRoot.resolve(Paths.get("config", "guidenh", "page-lang-dump", DEFAULT_FOLDER_FORMAT.format(now)))
-            .toAbsolutePath()
-            .normalize();
+    public static Path resolveRequestedOrDefault(@Nullable String rawOutDir, Path workingRoot, LocalDateTime now)
+        throws IOException {
+        String folder = rawOutDir == null || rawOutDir.isBlank() ? DEFAULT_FOLDER_FORMAT.format(now) : rawOutDir.trim();
+        return GuideExportPaths.resolve(workingRoot.resolve("config/guidenh/page-lang-dump"), folder);
     }
 }

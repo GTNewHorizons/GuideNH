@@ -9,7 +9,7 @@ import java.nio.IntBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.Iterator;
 import java.util.List;
@@ -32,6 +32,7 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
+import com.hfstudio.guidenh.guide.internal.resource.GuideExportPaths;
 import com.hfstudio.guidenh.guide.scene.support.GuideDebugLog;
 
 public class GuideSiteAssetRegistry implements AutoCloseable {
@@ -113,7 +114,7 @@ public class GuideSiteAssetRegistry implements AutoCloseable {
     }
 
     private Path sharedPath(String bucket, String extension, String hash) {
-        return Paths.get("_res", bucket, hash + extension);
+        return GuideExportPaths.relative("_res/" + bucket + "/" + hash + extension);
     }
 
     private Object pathLock(Path relative) {
@@ -126,7 +127,7 @@ public class GuideSiteAssetRegistry implements AutoCloseable {
         }
         synchronized (pathLock(directory)) {
             if (!initializedDirectories.contains(directory)) {
-                Files.createDirectories(directory);
+                GuideExportPaths.prepareDirectory(directory);
                 initializedDirectories.add(directory);
             }
         }
@@ -159,8 +160,8 @@ public class GuideSiteAssetRegistry implements AutoCloseable {
                     long writeStartedAt = System.nanoTime();
                     ensureDirectory(absolute.getParent());
                     synchronized (pathLock(relative)) {
-                        if (!completedPaths.contains(relative) && !Files.exists(absolute)) {
-                            Files.write(absolute, content);
+                        if (!completedPaths.contains(relative)) {
+                            Files.write(absolute, content, StandardOpenOption.CREATE_NEW);
                         }
                         completedPaths.add(relative);
                     }

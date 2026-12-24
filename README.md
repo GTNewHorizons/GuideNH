@@ -80,9 +80,9 @@ config/guidenh/DefaultGuide/
             `-- index.md
 ```
 
-The directory starts empty. Add your own pages and assets there when you want a client-side default guide source.
+The directory starts empty. Place custom pages and assets in this directory when configuring a client-side default guide source.
 
-If you use `DefaultGuide.zip`, use the normal full resource-pack layout:
+When using `DefaultGuide.zip`, follow the standard full resource-pack layout:
 
 ```text
 config/guidenh/DefaultGuide.zip
@@ -130,7 +130,7 @@ Example guide sources are in `wiki/resourcepack/assets/`; see [Live Preview](wik
 
 ## **Credits**
 
-Thanks to persephone for providing the icon textures!
+Thanks to Persephone for providing the icon textures.
 
 Thanks to the following developers for their contributions to GuideNH:
 

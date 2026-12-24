@@ -7,6 +7,7 @@ import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
 
+import com.hfstudio.guidenh.client.command.GuideExportConfirmation;
 import com.hfstudio.guidenh.integration.Mods;
 
 public class StructureExportCommand extends CommandBase {
@@ -34,24 +35,24 @@ public class StructureExportCommand extends CommandBase {
 
     @Override
     public void processCommand(ICommandSender sender, String[] args) throws CommandException {
-        if (args == null || args.length == 0) {
+        if (args == null || args.length == 0
+            || (!SUBCOMMAND_STRUCTURE_LIB.equals(args[0]) && !SUBCOMMAND_GAME_SCENE.equals(args[0]))) {
             throw new CommandException(getCommandUsage(sender));
         }
-        String subcommand = args[0];
+        GuideExportConfirmation.request(sender, getCommandName(), args, confirmed -> export(sender, confirmed));
+    }
+
+    private void export(ICommandSender sender, String[] args) {
         String[] childArgs = Arrays.copyOfRange(args, 1, args.length);
-        if (SUBCOMMAND_STRUCTURE_LIB.equals(subcommand)) {
+        if (SUBCOMMAND_STRUCTURE_LIB.equals(args[0])) {
             if (!Mods.StructureLib.isModLoaded()) {
                 throw new CommandException("StructureLib is not loaded.");
             }
             StructureLibExportSubcommand.run(sender, childArgs);
             return;
         }
-        if (SUBCOMMAND_GAME_SCENE.equals(subcommand)) {
-            GameSceneExportOptions options = GameSceneExportOptionParser.parse(childArgs);
-            new GameSceneExportRunner().run(sender, options);
-            return;
-        }
-        throw new CommandException("Unknown exportStructure subcommand: " + subcommand);
+        GameSceneExportOptions options = GameSceneExportOptionParser.parse(childArgs);
+        new GameSceneExportRunner().run(sender, options);
     }
 
     @Override

@@ -16,8 +16,8 @@
 ## **简介**
 
 * <span style="color: #ff6600;">GuideNH</span> 是面向 Minecraft **1.7.10** 的游戏内指南框架。
-* 它移植并扩展了 GuideME 风格的 Markdown 指南系统，适合 GTNH 时代的整合包与大型模组。
-* 它允许作者直接用资源包结构中的 Markdown 文件编写复杂指南书。
+* 它移植并扩展了 GuideME 风格的 Markdown 指南系统，适用于 GTNH 风格的整合包与大型模组。
+* 作者可直接使用资源包结构中的 Markdown 文件编写指南书。
 * 可以使用 [GuideNH 在线编辑器](https://www.gtnewhorizons.com/GuideNH) 在浏览器中导入、编辑和预览指南文件夹或 ZIP 压缩包。投稿说明见 [GTNH 贡献指南](https://github.com/GTNewHorizons/.github/blob/main/CONTRIBUTING.md)。
 
 ## 依赖需求
@@ -80,9 +80,9 @@ config/guidenh/DefaultGuide/
             `-- index.md
 ```
 
-该目录默认为空。需要客户端默认指南源时，请把你自己的页面和资源放在这里。
+该目录默认为空。需要客户端默认指南源时，请将自定义页面与资源放置于此目录。
 
-如果你使用 `DefaultGuide.zip`，请采用标准完整资源包布局：
+若使用 `DefaultGuide.zip`，则需采用标准完整资源包布局：
 
 ```text
 config/guidenh/DefaultGuide.zip
@@ -129,7 +129,7 @@ date: 2026-05-10
 
 ## **致谢**
 
-感谢Persephone提供了图标纹理！
+感谢 Persephone 提供图标纹理。
 
 感谢以下开发者对 GuideNH 的贡献：
 
