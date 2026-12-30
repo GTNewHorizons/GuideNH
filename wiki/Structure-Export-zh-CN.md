@@ -25,7 +25,7 @@
 
 | 参数 | 说明 |
 | --- | --- |
-| `--out <dir>` | 输出目录。默认是 `screenshots/structurelib/<timestamp>/` 或 `screenshots/gameScene/<timestamp>/`。 |
+| `--out <dir>` | 输出目录，必须位于 `screenshots` 内。默认是 `screenshots/structurelib/<timestamp>/` 或 `screenshots/gameScene/<timestamp>/`。 |
 | `--pixelsPerBlock <int>` | 每个世界方块对应的像素密度。默认是 `128`。 |
 | `--scale <float>` | 乘到 `pixelsPerBlock` 上的缩放倍率。 |
 | `--layers <expr\|each\|all>` | 控制渲染哪些 Y 层。默认是 `all`。 |
@@ -37,7 +37,7 @@
 | `--batchSize <int>` | 每完成多少个结果就刷新一次 `manifest.json`。默认是 `16`。 |
 | `--force` | 允许生成超过 256 张截图。 |
 | `--dry-run` | 只生成计划和 manifest，不写 PNG。 |
-| `--config <file>` / `@file.json` | 读取 JSON 配置。 |
+| `--config <file>` / `@file.json` | 从游戏目录或 `config/guidenh/structure_exports` 读取 JSON 配置。 |
 
 ## StructureLib 参数
 

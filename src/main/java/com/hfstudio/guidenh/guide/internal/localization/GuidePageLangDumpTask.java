@@ -17,6 +17,8 @@ import java.util.zip.ZipFile;
 import net.minecraft.client.resources.IResourcePack;
 import net.minecraft.util.ResourceLocation;
 
+import org.apache.commons.lang3.StringUtils;
+
 import com.hfstudio.guidenh.guide.internal.GuideRegistry;
 import com.hfstudio.guidenh.guide.internal.MutableGuide;
 import com.hfstudio.guidenh.guide.internal.datadriven.DataDrivenGuideLoader;
@@ -273,7 +275,19 @@ public class GuidePageLangDumpTask {
     public record Result(Path outDir, int writtenLanguageFileCount, int exportedPageCount, int languageCount,
         int namespaceCount, int resourcePackCount, long durationMillis) {}
 
-    private record LangFileTarget(String namespace, String language) {}
+    private record LangFileTarget(String namespace, String language) {
+
+        private LangFileTarget {
+            requireFolderName(namespace);
+            requireFolderName(language);
+        }
+
+        private static void requireFolderName(String name) {
+            if (name.isEmpty() || ".".equals(name) || "..".equals(name) || StringUtils.containsAny(name, "/\\:")) {
+                throw new IllegalArgumentException("Invalid folder name: " + name);
+            }
+        }
+    }
 
     private record PageDumpKey(String namespace, String contentRootFolder, String language, String pagePath) {}
 }
