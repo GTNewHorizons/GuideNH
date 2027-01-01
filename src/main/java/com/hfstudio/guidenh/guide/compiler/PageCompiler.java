@@ -606,23 +606,24 @@ public class PageCompiler {
         for (MdAstAnyContent child : children) {
             if (child instanceof MdxJsxFlowElement el && "p".equals(el.name())) {
                 compileFlowContext(el, layoutParent);
-            } else if (child instanceof MdxJsxFlowElement el
-                && tagCompilers.get(el.name()) instanceof FlowTagCompiler flowTagCompiler) {
-                    flowTagCompiler.compileInline(this, layoutParent, el);
-                } else if (child instanceof MdxJsxFlowElement el) {
-                    for (var nestedChild : el.children()) {
-                        compileFlowContent(layoutParent, nestedChild);
-                    }
-                } else if (child instanceof MdxJsxTextElement el) {
-                    compileFlowContent(layoutParent, el);
-                } else if (child instanceof MdAstParent<?>nestedParent) {
-                    for (var nestedChild : nestedParent.children()) {
-                        compileFlowContent(layoutParent, nestedChild);
-                    }
-                } else {
-                    compileFlowContent(layoutParent, child);
+            } else if (child instanceof MdxJsxFlowElement el && tryCompileInlineTag(layoutParent, el)) {
+                continue;
+            } else if (child instanceof MdxJsxTextElement el) {
+                compileFlowContent(layoutParent, el);
+            } else if (child instanceof MdAstParent<?>nestedParent) {
+                for (var nestedChild : nestedParent.children()) {
+                    compileFlowContent(layoutParent, nestedChild);
                 }
+            } else {
+                compileFlowContent(layoutParent, child);
+            }
         }
+    }
+
+    private boolean tryCompileInlineTag(LytFlowParent parent, MdxJsxFlowElement element) {
+        if (!(tagCompilers.get(element.name()) instanceof FlowTagCompiler compiler)) return false;
+        compiler.compileInline(this, parent, element);
+        return true;
     }
 
     public void compileTableCellContent(MdAstParent<?> markdownParent, LytBlockContainer layoutParent) {
@@ -894,6 +895,8 @@ public class PageCompiler {
                 text.setText(astText.value);
                 layoutChild = text;
             }
+        } else if (content instanceof MdxJsxFlowElement el && tryCompileInlineTag(layoutParent, el)) {
+            return;
         } else if (content instanceof MdxJsxTextElement el) {
             if ("Spoiler".equals(el.name())) {
                 var span = new LytSpoilerSpan();
