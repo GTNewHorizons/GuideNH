@@ -15,6 +15,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.MinecraftForge;
 
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
@@ -28,7 +29,9 @@ import com.hfstudio.guidenh.integration.Mods;
 import com.hfstudio.guidenh.integration.api.GuideNhIntegrationRegistry;
 import com.hfstudio.guidenh.integration.nei.GuideScreenNeiBridge.EditorAccess;
 
+import codechicken.lib.gui.GuiDraw;
 import codechicken.nei.ItemPanels;
+import codechicken.nei.KeyManager;
 import codechicken.nei.LayoutManager;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.PositionedStack;
@@ -213,6 +216,18 @@ public class GuideScreenNeiNativeBridge {
         });
     }
 
+    public static boolean handleMouseHotkey(EditorAccess editorAccess) {
+        var manager = compatibleManager(editorAccess);
+        if (manager == null) return false;
+        if (!Mouse.getEventButtonState()) return manager.handleMouseHotkey();
+        if (!KeyManager.isMouseBound(Mouse.getEventButton())) return false;
+        boolean useLayout = isNativeEditorNeiEnabled(editorAccess);
+        var mouse = GuiDraw.getMousePosition();
+        if (!useLayout && (!(editorAccess.container() instanceof GuideScreen screen)
+            || screen.getHoveredNeiQueryStack(mouse.x, mouse.y) == null)) return false;
+        return dispatchInput(editorAccess, useLayout, manager::handleMouseHotkey);
+    }
+
     public static boolean keyTyped(EditorAccess editorAccess, char typedChar, int keyCode) {
         if (isEditorTextFocused(editorAccess)) {
             return false;
@@ -228,8 +243,9 @@ public class GuideScreenNeiNativeBridge {
         if (isEditorTextFocused(editorAccess) || isNativeEditorNeiEnabled(editorAccess)) {
             return false;
         }
+        var mouse = GuiDraw.getMousePosition();
         if (!(editorAccess.container() instanceof GuideScreen guideScreen)
-            || guideScreen.getHoveredNeiQueryStack() == null) {
+            || guideScreen.getHoveredNeiQueryStack(mouse.x, mouse.y) == null) {
             return false;
         }
         GuiContainerManager manager = compatibleManager(editorAccess);
@@ -241,31 +257,29 @@ public class GuideScreenNeiNativeBridge {
 
     private static boolean dispatchKeyTyped(EditorAccess editorAccess, char typedChar, int keyCode,
         GuiContainerManager manager, boolean applyNeiLayout) {
+        return dispatchInput(editorAccess, applyNeiLayout, () -> {
+            boolean[] handled = { false };
+            KeyManager.handleKeyEvent(
+                keyCode,
+                () -> {
+                    handled[0] = manager.firstKeyTyped(typedChar, keyCode) || manager.lastKeyTyped(keyCode, typedChar);
+                });
+            return handled[0];
+        });
+    }
+
+    private static boolean dispatchInput(EditorAccess editorAccess, boolean applyNeiLayout,
+        NeiLayoutAction<Boolean> action) {
         editorAccess.prepareForTemporaryScreenChange();
-        boolean handled;
         try {
-            handled = runKeyTyped(editorAccess, applyNeiLayout, () -> {
-                boolean firstHandled = manager.firstKeyTyped(typedChar, keyCode);
-                if (firstHandled) {
-                    invalidateInputLayout();
-                    return true;
-                }
-                boolean lastHandled = manager.lastKeyTyped(keyCode, typedChar);
-                if (lastHandled) {
-                    invalidateInputLayout();
-                }
-                return lastHandled;
-            });
+            boolean handled = applyNeiLayout ? withNeiLayout(editorAccess, action) : action.run();
+            if (handled) invalidateInputLayout();
             return handled;
         } finally {
             if (Minecraft.getMinecraft().currentScreen == editorAccess.container()) {
                 editorAccess.cancelTemporaryScreenChange();
             }
         }
-    }
-
-    private static <T> T runKeyTyped(EditorAccess editorAccess, boolean applyNeiLayout, NeiLayoutAction<T> action) {
-        return applyNeiLayout ? withNeiLayout(editorAccess, action) : action.run();
     }
 
     private static boolean isEditorTextFocused(EditorAccess editorAccess) {
@@ -353,7 +367,7 @@ public class GuideScreenNeiNativeBridge {
     }
 
     private static boolean isEnabledByMods() {
-        return isAvailableByMods() && NEIClientConfig.isEnabled();
+        return Minecraft.getMinecraft().thePlayer != null && isAvailableByMods() && NEIClientConfig.isEnabled();
     }
 
     private static boolean isAvailableByMods() {

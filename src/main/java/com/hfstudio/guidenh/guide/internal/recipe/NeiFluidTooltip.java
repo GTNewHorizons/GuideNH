@@ -27,6 +27,10 @@ public class NeiFluidTooltip extends FluidTooltip {
         this.positionedTooltip = positionedTooltip == null ? List.of() : List.copyOf(positionedTooltip);
     }
 
+    public @Nullable ItemStack getDisplayStack() {
+        return displayStack;
+    }
+
     @Override
     public String getText() {
         List<String> lines = new ArrayList<>(List.of(super.getText().split("\n")));

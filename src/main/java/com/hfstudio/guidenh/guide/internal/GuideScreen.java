@@ -136,6 +136,7 @@ import com.hfstudio.guidenh.guide.internal.input.GuideKeyBindingSupport;
 import com.hfstudio.guidenh.guide.internal.item.RegionWandExporter;
 import com.hfstudio.guidenh.guide.internal.localization.GuideLanguage;
 import com.hfstudio.guidenh.guide.internal.markdown.CodeBlockClipboardService;
+import com.hfstudio.guidenh.guide.internal.recipe.LytNeiRecipeBox;
 import com.hfstudio.guidenh.guide.internal.recipe.NeiItemTooltip;
 import com.hfstudio.guidenh.guide.internal.screen.GuideIconButton;
 import com.hfstudio.guidenh.guide.internal.screen.GuideNavBar;
@@ -183,8 +184,13 @@ import com.hfstudio.guidenh.guide.ui.GuideUiHost;
 import com.hfstudio.guidenh.integration.nei.GuideScreenNeiBridge;
 import com.hfstudio.guidenh.libs.unist.UnistPoint;
 
-public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCallback,
-    GuideScreenNeiBridge.EditorAccess, DebugComponent, StandaloneContainerScreen, CaptureNavigationOwner {
+import codechicken.nei.guihook.IGuiHotkeyListener;
+import cpw.mods.fml.common.Optional.Interface;
+
+@Interface(modid = "NotEnoughItems", iface = "codechicken.nei.guihook.IGuiHotkeyListener")
+public class GuideScreen extends GuiContainer
+    implements GuideUiHost, GuiYesNoCallback, GuideScreenNeiBridge.EditorAccess, DebugComponent,
+    StandaloneContainerScreen, CaptureNavigationOwner, IGuiHotkeyListener {
 
     public static final int PANEL_MARGIN = 20;
     public static final int PANEL_PADDING = 8;
@@ -5047,6 +5053,20 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
         return resolveGuideItemStack(interaction);
     }
 
+    @Override
+    public boolean onHotkeyPressed() {
+        var interaction = getActiveInteractionState(lastMouseX, lastMouseY);
+        if (interaction == null || interaction.hit == null) return false;
+        for (var target : flowTargets(interaction.hit)) {
+            var box = LytFlowInlineBlock.unwrapPlaceholder(target, LytNeiRecipeBox.class);
+            if (box != null) return box.handleHotkeyAt(interaction.docX, interaction.docY);
+        }
+        for (var node = interaction.hit.node(); node != null; node = node.getParent()) {
+            if (node instanceof LytNeiRecipeBox box) return box.handleHotkeyAt(interaction.docX, interaction.docY);
+        }
+        return false;
+    }
+
     public void updateGuideHotkeyHover() {
         OpenGuideHotkey.updateBindingHover(null);
         if (isFocusedTextInputReadyForCommittedCharacter()) {
@@ -5125,6 +5145,8 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
         if (target instanceof LytItemImage itemImage) {
             return itemImage.getStack();
         }
+        var recipe = LytFlowInlineBlock.unwrapPlaceholder(target, LytNeiRecipeBox.class);
+        if (recipe != null) return recipe.getQueryStackAt(docX, docY);
         Optional<GuideTooltip> tooltip = tryGetTooltip(target, docX, docY);
         if (tooltip.isPresent() && tooltip.get() instanceof ItemTooltip itemTooltip) {
             return itemTooltip.getStack();
@@ -5947,6 +5969,8 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
 
     @Override
     public void handleMouseInput() {
+        if (Mouse.getEventButton() >= 0 && !isFocusedTextInputReadyForCommittedCharacter()
+            && GuideScreenNeiBridge.handleMouseHotkey(this)) return;
         handleGuideMouseInput();
         int dwheel = Mouse.getEventDWheel();
         if (dwheel != 0) {
@@ -6978,7 +7002,7 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
             clampScroll();
             return;
         }
-        super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
+        if (mc.thePlayer != null) super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
     }
 
     @Override
@@ -7270,11 +7294,13 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
     protected void keyTyped(char typedChar, int keyCode) {
         if (handleDebugHudToggleKey(keyCode)) return;
         if (navBar.handleSearchKey(typedChar, keyCode, bookmarkState)) return;
-        if (GuideScreenNeiBridge.keyTyped(this, typedChar, keyCode)) return;
+        if (!isFocusedTextInputReadyForCommittedCharacter() && GuideScreenNeiBridge.keyTyped(this, typedChar, keyCode))
+            return;
         if (handleSearchFieldKey(typedChar, keyCode)) return;
         if (handleSpecialSearchFieldKey(typedChar, keyCode)) return;
         if (handleGuideEditorKey(typedChar, keyCode)) return;
-        if (GuideScreenNeiBridge.keyTypedForHoveredGuideItem(this, typedChar, keyCode)) return;
+        if (!isFocusedTextInputReadyForCommittedCharacter()
+            && GuideScreenNeiBridge.keyTypedForHoveredGuideItem(this, typedChar, keyCode)) return;
         if (keyCode == Keyboard.KEY_BACK) {
             return;
         }
@@ -7319,7 +7345,7 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
             }
             return;
         }
-        super.keyTyped(typedChar, keyCode);
+        if (mc.thePlayer != null) super.keyTyped(typedChar, keyCode);
     }
 
     private boolean handleDebugHudToggleKey(int keyCode) {
