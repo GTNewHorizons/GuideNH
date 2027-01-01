@@ -1,9 +1,6 @@
 package com.hfstudio.structurelibexport;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -49,8 +46,8 @@ public class StructureLibExportRunner {
 
     public void run(ICommandSender sender, StructureLibExportOptions options) {
         try {
-            Path outputDirectory = resolveOutputDirectory(options);
-            Files.createDirectories(outputDirectory);
+            Path outputDirectory = StructureExportPaths
+                .prepareOutput(Path.of("screenshots", "structurelib"), options.getOutDir());
             List<StructureLibControllerSpec> controllers = controllerDiscovery.resolveControllers(options);
             StructureLibExportManifest manifest = new StructureLibExportManifest();
             StructureLibExportFileNamer fileNamer = new StructureLibExportFileNamer();
@@ -214,16 +211,6 @@ public class StructureLibExportRunner {
             tasks.add(task);
         }
         return tasks;
-    }
-
-    private Path resolveOutputDirectory(StructureLibExportOptions options) {
-        if (options.getOutDir() != null) {
-            return options.getOutDir()
-                .toAbsolutePath();
-        }
-        return Paths
-            .get("screenshots", "structurelib", StructureExportTimestamp.OUTPUT_FORMAT.format(LocalDateTime.now()))
-            .toAbsolutePath();
     }
 
     private static String resolveErrorMessage(Throwable throwable) {

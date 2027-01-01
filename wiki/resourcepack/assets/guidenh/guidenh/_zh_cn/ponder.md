@@ -76,7 +76,7 @@ sound event id, so `guidenh:sounds/guide/sample_hover.ogg` becomes `guidenh:guid
 | `blockChanges` | array? | 该关键帧激活时应用的方块替换列表 |
 | `mergeTileNBT` / `modifyTileNBT` / `removeTileNBT` | array? | 支持定位重放的方块实体 NBT 操作 |
 | `createEntities` | array? | 创建由思索时间轴管理、可用 `ref` 引用的实体，并支持稳定 `sceneEntityId`、骑乘关系、初始朝向与预览玩家姿态 |
-| `setEntityNBT` / `mergeEntityNBT` / `modifyEntityNBT` / `removeEntityNBT` | array? | 对引用实体执行支持定位重放的更新；除了 NBT，也可顺便修改位置、稳定骑乘关系与预览玩家外观状态 |
+| `setEntityNBT` / `mergeEntityNBT` / `modifyEntityNBT` / `removeEntityNBT` | array? | 对引用实体执行支持定位重放的更新；除 NBT 外，也可同步修改位置、稳定骑乘关系与预览玩家外观状态 |
 | `removeEntities` | array? | 通过稳定场景实体注册表，按 `ref` 删除思索时间轴实体 |
 | `animateEntities` | array? | 对引用的思索实体应用支持重放和拖动时间轴的运行时预设动画 |
 

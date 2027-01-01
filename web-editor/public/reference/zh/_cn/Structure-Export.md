@@ -25,7 +25,7 @@
 
 | 参数 | 说明 |
 | --- | --- |
-| `--out <dir>` | 输出目录。默认是 `screenshots/structurelib/<timestamp>/` 或 `screenshots/gameScene/<timestamp>/`。 |
+| `--out <dir>` | 指定 `screenshots/structurelib/` 或 `screenshots/gameScene/` 下的新目录或空目录。默认以时间戳命名。 |
 | `--pixelsPerBlock <int>` | 每个世界方块对应的像素密度。默认是 `128`。 |
 | `--scale <float>` | 乘到 `pixelsPerBlock` 上的缩放倍率。 |
 | `--layers <expr\|each\|all>` | 控制渲染哪些 Y 层。默认是 `all`。 |
@@ -144,7 +144,7 @@ StructureLib 示例：
 ```json
 {
   "controller": "gregtech:gt.blockmachines:1234",
-  "out": "screenshots/structurelib/demo",
+  "out": "demo",
   "pixelsPerBlock": 128,
   "scale": 1.0,
   "tier": "1-4",
@@ -169,7 +169,7 @@ GameScene 示例：
 
 ```json
 {
-  "out": "screenshots/gameScene/demo",
+  "out": "demo",
   "pixelsPerBlock": 128,
   "scale": 1.0,
   "layers": "all",
@@ -190,7 +190,7 @@ GameScene 示例：
 /exportStructure gameScene @my_gamescene_export.json
 ```
 
-相对配置路径会从当前工作目录和 `config/guidenh/structure_exports/` 查找。
+将不超过 1 MiB 的 UTF-8 JSON 文件放在 `config/guidenh/structure_exports/` 下。`--config` 和 `@file.json` 都使用相对路径。JSON 字段 `out` 与 `--out` 使用相同的目录规则。请在客户端确认导出，使用 `--dry-run` 时也需要确认。
 
 ## 输出和 Manifest
 

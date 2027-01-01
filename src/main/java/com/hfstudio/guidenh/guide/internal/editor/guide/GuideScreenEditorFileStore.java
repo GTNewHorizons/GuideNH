@@ -14,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 import com.hfstudio.guidenh.guide.internal.MutableGuide;
 import com.hfstudio.guidenh.guide.internal.datadriven.DataDrivenGuideLoader;
 import com.hfstudio.guidenh.guide.internal.datadriven.GuidePageResourceSelector;
+import com.hfstudio.guidenh.guide.internal.resource.GuideLocalPathPolicy;
 import com.hfstudio.guidenh.guide.internal.util.LangUtil;
 
 import lombok.Getter;
@@ -52,11 +53,19 @@ public class GuideScreenEditorFileStore {
         String folder = guide.getContentRootFolder();
         String langFolder = "_" + LangUtil.normalizeLanguage(language != null ? language : guide.getDefaultLanguage());
         String pageFileName = normalizePageFileName(pageId.getResourcePath());
-        return root.resolve("assets")
+        Path base = root.toAbsolutePath()
+            .normalize()
+            .resolve("assets")
             .resolve(namespace)
             .resolve(folder)
             .resolve(langFolder)
-            .resolve(pageFileName);
+            .normalize();
+        Path resolved = base.resolve(pageFileName)
+            .normalize();
+        if (!resolved.startsWith(base)) {
+            throw new IllegalArgumentException("Guide page path escapes target root: " + pageId.getResourcePath());
+        }
+        return resolved;
     }
 
     public Path buildPagePathInRoot(Path root, MutableGuide guide, ResourceLocation pageId, String language) {
@@ -81,14 +90,15 @@ public class GuideScreenEditorFileStore {
         if (targetPackRoot.equals(packRoot)) {
             ensurePackStructure();
         }
-        Path pagePath = buildPagePath(targetPackRoot, guide, pageId, language);
+        Path pagePath = new GuideLocalPathPolicy(targetPackRoot)
+            .resolveForWrite(buildPagePath(targetPackRoot, guide, pageId, language));
         Files.createDirectories(pagePath.getParent());
         Files.writeString(pagePath, text);
     }
 
     public void savePageInRoot(Path root, MutableGuide guide, ResourceLocation pageId, String language, String text)
         throws IOException {
-        Path pagePath = buildPagePath(root, guide, pageId, language);
+        Path pagePath = new GuideLocalPathPolicy(root).resolveForWrite(buildPagePath(root, guide, pageId, language));
         Files.createDirectories(pagePath.getParent());
         Files.writeString(pagePath, text);
     }
@@ -255,6 +265,14 @@ public class GuideScreenEditorFileStore {
             return "index.md";
         }
         String normalized = pagePath.replace('\\', '/');
+        if (normalized.indexOf('\0') >= 0 || normalized.indexOf(':') >= 0
+            || normalized.startsWith("/")
+            || normalized.equals("..")
+            || normalized.startsWith("../")
+            || normalized.contains("/../")
+            || normalized.endsWith("/..")) {
+            throw new IllegalArgumentException("Invalid guide page path: " + pagePath);
+        }
         if (normalized.endsWith(".md")) {
             return normalized;
         }

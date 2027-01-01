@@ -46,6 +46,10 @@ public class GuideNhClientTaskScheduler {
         PENDING_TASKS.add(task);
     }
 
+    public static void enqueue(Runnable task) {
+        PENDING_TASKS.add(Objects.requireNonNull(task, "task"));
+    }
+
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {

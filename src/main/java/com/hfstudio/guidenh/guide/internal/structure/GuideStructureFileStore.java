@@ -5,7 +5,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.util.UUID;
+
+import com.hfstudio.guidenh.guide.internal.resource.GuideExportPaths;
 
 public class GuideStructureFileStore {
 
@@ -20,11 +23,12 @@ public class GuideStructureFileStore {
     }
 
     public Path saveExport(String prefix, String structureText) throws IOException {
-        Path path = workingRoot.resolve(
-            Paths.get("config", "guidenh", "structures", sanitizePrefix(prefix) + "-" + UUID.randomUUID() + ".snbt"));
+        Path path = GuideExportPaths.resolve(
+            workingRoot.resolve("config/guidenh/structures"),
+            sanitizePrefix(prefix) + "-" + UUID.randomUUID() + ".snbt");
         Files.createDirectories(path.getParent());
-        Files.writeString(path, structureText, StandardCharsets.UTF_8);
-        return path.normalize();
+        Files.writeString(path, structureText, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+        return path;
     }
 
     public static String sanitizePrefix(String prefix) {

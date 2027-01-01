@@ -25,7 +25,7 @@
 
 | 引數 | 說明 |
 | --- | --- |
-| `--out <dir>` | 輸出目錄。預設是 `screenshots/structurelib/<timestamp>/` 或 `screenshots/gameScene/<timestamp>/`。 |
+| `--out <dir>` | 指定 `screenshots/structurelib/` 或 `screenshots/gameScene/` 下的新目錄或空目錄。預設以時間戳記命名。 |
 | `--pixelsPerBlock <int>` | 每個世界方塊對應的畫素密度。預設是 `128`。 |
 | `--scale <float>` | 乘到 `pixelsPerBlock` 上的縮放倍率。 |
 | `--layers <expr\|each\|all>` | 控制渲染哪些 Y 層。預設是 `all`。 |
@@ -144,7 +144,7 @@ StructureLib 示例：
 ```json
 {
   "controller": "gregtech:gt.blockmachines:1234",
-  "out": "screenshots/structurelib/demo",
+  "out": "demo",
   "pixelsPerBlock": 128,
   "scale": 1.0,
   "tier": "1-4",
@@ -169,7 +169,7 @@ GameScene 示例：
 
 ```json
 {
-  "out": "screenshots/gameScene/demo",
+  "out": "demo",
   "pixelsPerBlock": 128,
   "scale": 1.0,
   "layers": "all",
@@ -190,7 +190,7 @@ GameScene 示例：
 /exportStructure gameScene @my_gamescene_export.json
 ```
 
-相對配置路徑會從當前工作目錄和 `config/guidenh/structure_exports/` 查詢。
+將不超過 1 MiB 的 UTF-8 JSON 檔案放在 `config/guidenh/structure_exports/` 下。`--config` 和 `@file.json` 都使用相對路徑。JSON 欄位 `out` 與 `--out` 使用相同的目錄規則。請在用戶端確認匯出，使用 `--dry-run` 時也需要確認。
 
 ## 輸出和 Manifest
 

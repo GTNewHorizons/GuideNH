@@ -59,7 +59,7 @@ GuideNH 从资源树中发现页面。凡是位于
 
 ## 本地快速迭代
 
-如果你正在编辑本仓库的内置示例指南，推荐使用 [实时预览](Live-Preview-zh-CN) 中说明的工作流。
+编辑本仓库的内置示例指南时，推荐使用 [实时预览](Live-Preview-zh-CN) 中说明的工作流。
 
 该工作流会把 GuideNH 指向：
 
@@ -95,12 +95,12 @@ navigation:
 
 如果没有 `navigation` frontmatter，页面仍然可以存在，也可以被直接链接到，但不会自动出现在指南导航树中。
 
-如果还想让页面出现在首页推荐面板中，可以额外添加 `navigation.recommend`。
-这个字段是可选的，`0` 是有效值，数值越大越靠前。
+如需将页面展示在首页推荐面板中，可额外添加 `navigation.recommend`。
+该字段为可选，`0` 为有效值，数值越大排序越靠前。
 
 ## 添加资源
 
-把页面私有资源放在页面文件旁边：
+将页面私有资源置于页面文件同级目录：
 
 ```text
 wiki/resourcepack/assets/guidenh/guidenh/_en_us/test1.png
@@ -112,7 +112,7 @@ wiki/resourcepack/assets/guidenh/guidenh/_en_us/test1.png
 ![Example](test1.png)
 ````
 
-把共享指南资源放到该指南自己的 `assets/` 目录下：
+将共享指南资源置于该指南的 `assets/` 目录：
 
 ```text
 wiki/resourcepack/assets/guidenh/guidenh/assets/example_structure.snbt

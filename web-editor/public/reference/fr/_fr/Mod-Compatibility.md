@@ -100,7 +100,7 @@ The default open-guide hotkey (`G`, configurable under `key.guidenh.open_guide`)
 1. Hover over any quest button in the BQ panel
 2. Hold the open-guide hotkey
 
-If any registered guide indexes that quest id through `bindings`, GuideNH will navigate to the matching page (or open the guide if it's not already open). If no page indexes the hovered id, the hotkey does nothing — it does not fall back to opening the BetterQuesting quest GUI, since BQ already shows that information.
+If any registered guide indexes that quest id through `bindings`, GuideNH will navigate to the matching page (or open the guide if it is not already open). If no page indexes the hovered id, the hotkey does nothing — it does not fall back to opening the BetterQuesting quest GUI, since BQ already shows that information.
 
 This path is independent of the inventory item-tooltip path, so hovering items in your inventory still routes through the existing item / ore index lookups.
 

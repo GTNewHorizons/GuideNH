@@ -16,7 +16,9 @@ Edit `site-config.json` in the exported site root before running `npm run build`
 | `headerLinkLabel` | Accessible link label; defaults to the target domain |
 | `fluidUnit` | Fluid amount display unit: `mB` or `L`; initially taken from the game's GTNHLib preference |
 
-Re-exporting into the same directory preserves this file. Item and fluid quantity digits use the bundled Pixeloid font.
+Each export requires a new or empty directory. To reuse your settings, copy the previous site's `site-config.json` over the generated file in the new directory **after exporting and before running `npm run build`**.
+
+Item and fluid quantity digits use the bundled Pixeloid font.
 
 ## Custom site scripts
 

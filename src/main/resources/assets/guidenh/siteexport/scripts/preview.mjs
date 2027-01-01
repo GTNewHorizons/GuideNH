@@ -23,7 +23,15 @@ const contentTypes = {
 };
 
 function safePath(urlPath) {
-  const decoded = decodeURIComponent(urlPath.split("?")[0] || "/");
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath.split("?")[0] || "/");
+  } catch {
+    return null;
+  }
+  if (decoded.includes("\0") || decoded.includes("\\")) {
+    return null;
+  }
   const candidate = resolve(distRoot, `.${decoded}`);
   const rootWithSeparator = `${distRoot}${sep}`;
   if (candidate !== distRoot && !candidate.startsWith(rootWithSeparator)) {
@@ -69,7 +77,10 @@ const server = createServer(async (request, response) => {
     }
     response.writeHead(200, {
       "cache-control": "no-cache",
-      "content-type": contentTypes[extname(filePath).toLowerCase()] || "application/octet-stream"
+      "content-type": contentTypes[extname(filePath).toLowerCase()] || "application/octet-stream",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "SAMEORIGIN"
     });
     const stream = createReadStream(filePath);
     stream.on("error", () => response.destroy());

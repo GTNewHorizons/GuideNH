@@ -148,7 +148,7 @@ navigation:
 
 - 若你在驗證解析器基礎能力，先看 `markdown.md`
 - 若你要一起測試混合執行時特性，包括 StructureLib tooltip、艙口高亮和清理邏輯，用 `index.md`
-- 若你只需要靜態方塊佈局預覽，用 `structure.md`
+- 若僅需靜態方塊佈局預覽，請參考 `structure.md`
 - 若你需要可複用的匯入結構資源，用 `example_structure.snbt`
 - 若要測試模板轉譯、條件判斷與包含控制，用 `templates-demo.md` 配合 `templates/` 目錄。參見[模板](Templates)
 

@@ -25,7 +25,7 @@
 
 | パラメーター | 説明 |
 | --- | --- |
-| `--out <dir>` | 出力ディレクトリ。既定値は `screenshots/structurelib/<timestamp>/` または `screenshots/gameScene/<timestamp>/` |
+| `--out <dir>` | `screenshots/structurelib/` または `screenshots/gameScene/` の下に新規または空のサブディレクトリを指定します。既定の名前はタイムスタンプです。 |
 | `--pixelsPerBlock <int>` | ワールドの 1 ブロックあたりのピクセル密度。既定値 `128` |
 | `--scale <float>` | `pixelsPerBlock` に掛ける倍率 |
 | `--layers <expr\|each\|all>` | レイヤーの表示。既定値 `all` |
@@ -138,7 +138,7 @@ StructureLib の例:
 ```json
 {
   "controller": "gregtech:gt.blockmachines:1234",
-  "out": "screenshots/structurelib/demo",
+  "out": "demo",
   "pixelsPerBlock": 128,
   "scale": 1.0,
   "tier": "1-4",
@@ -160,7 +160,7 @@ GameScene の例:
 
 ```json
 {
-  "out": "screenshots/gameScene/demo",
+  "out": "demo",
   "pixelsPerBlock": 128,
   "scale": 1.0,
   "layers": "all",
@@ -179,7 +179,7 @@ GameScene の例:
 /exportStructure gameScene @my_gamescene_export.json
 ```
 
-相対設定パスは現在の作業ディレクトリと `config/guidenh/structure_exports/` から検索されます。
+1 MiB 以下の UTF-8 JSON ファイルを `config/guidenh/structure_exports/` に保存してください。`--config` と `@file.json` には相対パスを指定します。JSON の `out` には `--out` と同じ規則が適用されます。`--dry-run` の場合もクライアントでエクスポートを確認してください。
 
 ## 出力とマニフェスト
 

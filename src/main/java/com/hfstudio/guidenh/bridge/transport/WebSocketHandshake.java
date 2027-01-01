@@ -134,7 +134,8 @@ public class WebSocketHandshake {
     }
 
     private void writeHttpError(OutputStream output, int status) throws IOException {
-        String response = "HTTP/1.1 " + status + " Bad Request\r\nConnection: close\r\n\r\n";
+        String reason = status == 403 ? "Forbidden" : "Bad Request";
+        String response = "HTTP/1.1 " + status + " " + reason + "\r\nConnection: close\r\n\r\n";
         output.write(response.getBytes(StandardCharsets.US_ASCII));
         output.flush();
     }

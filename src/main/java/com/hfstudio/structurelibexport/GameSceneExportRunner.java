@@ -1,9 +1,6 @@
 package com.hfstudio.structurelibexport;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -52,8 +49,8 @@ public class GameSceneExportRunner {
 
     public void run(ICommandSender sender, GameSceneExportOptions options) {
         try {
-            Path outputDirectory = resolveOutputDirectory(options);
-            Files.createDirectories(outputDirectory);
+            Path outputDirectory = StructureExportPaths
+                .prepareOutput(Path.of("screenshots", "gameScene"), options.getOutDir());
             List<GameSceneExportTaskSpec> tasks = discoverTasks(options);
             GameSceneExportManifest manifest = new GameSceneExportManifest();
             GameSceneExportFileNamer fileNamer = new GameSceneExportFileNamer();
@@ -293,15 +290,6 @@ public class GameSceneExportRunner {
                     "GameScene export checkpoint: " + entries + " result(s). Manifest: " + manifestPath));
             System.gc();
         }
-    }
-
-    private Path resolveOutputDirectory(GameSceneExportOptions options) {
-        if (options.getOutDir() != null) {
-            return options.getOutDir()
-                .toAbsolutePath();
-        }
-        return Paths.get("screenshots", "gameScene", StructureExportTimestamp.OUTPUT_FORMAT.format(LocalDateTime.now()))
-            .toAbsolutePath();
     }
 
     private static String resolveErrorMessage(Throwable throwable) {

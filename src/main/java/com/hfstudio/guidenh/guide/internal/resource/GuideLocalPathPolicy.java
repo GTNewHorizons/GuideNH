@@ -10,13 +10,25 @@ import java.nio.file.attribute.BasicFileAttributes;
 public class GuideLocalPathPolicy {
 
     private final Path rootDirectory;
+    private final Path linkCheckBase;
 
     public GuideLocalPathPolicy(Path rootDirectory) {
+        this(rootDirectory, false);
+    }
+
+    // Instance directories may be linked. The export root itself and all descendants must be ordinary paths.
+    public static GuideLocalPathPolicy forExport(Path rootDirectory) {
+        return new GuideLocalPathPolicy(rootDirectory, true);
+    }
+
+    private GuideLocalPathPolicy(Path rootDirectory, boolean trustRootAncestors) {
         this.rootDirectory = rootDirectory.toAbsolutePath()
             .normalize();
         if (isNetworkPath(this.rootDirectory)) {
             throw new IllegalArgumentException("A local root directory is required");
         }
+        Path parent = this.rootDirectory.getParent();
+        linkCheckBase = trustRootAncestors && parent != null ? parent : this.rootDirectory.getRoot();
     }
 
     public Path getRootDirectory() {
@@ -49,8 +61,8 @@ public class GuideLocalPathPolicy {
             }
         }
 
-        Path current = candidate.getRoot();
-        for (Path component : candidate) {
+        Path current = linkCheckBase;
+        for (Path component : linkCheckBase.relativize(candidate)) {
             current = current.resolve(component);
             BasicFileAttributes attributes;
             try {

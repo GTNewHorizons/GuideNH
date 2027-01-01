@@ -1551,7 +1551,11 @@ public class GuideScreen extends GuiContainer implements GuideUiHost, GuiYesNoCa
         while (path.contains("//")) {
             path = path.replace("//", "/");
         }
-        if (path.contains(":") || path.equals("..") || path.startsWith("../") || path.contains("/../")) {
+        if (path.indexOf('\0') >= 0 || path.contains(":")
+            || path.equals("..")
+            || path.startsWith("../")
+            || path.contains("/../")
+            || path.endsWith("/..")) {
             throw new IllegalArgumentException("Invalid guide page path: " + requestedPath);
         }
         if (path.endsWith("/")) {
