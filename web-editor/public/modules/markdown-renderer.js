@@ -450,6 +450,20 @@ function sanitizeCssText(style) {
   return /(?:javascript|vbscript|data)\s*:|url\s*\(|expression\s*\(/i.test(compact) ? "" : value;
 }
 
+function resolveLinkHref(href, context) {
+  const resolved = context.resolvePageHref?.(href);
+  if (resolved !== undefined) return resolved;
+  return isSafeHtmlUrl(href, "href") ? href : undefined;
+}
+
+function renderMarkdownLink(text, href, title, context) {
+  const label = renderInline(text, context);
+  const resolved = resolveLinkHref(href, context);
+  if (resolved === null) return `<span class="guide-missing-page" title="${escapeHtml(href)}">${label}</span>`;
+  if (resolved === undefined) return label;
+  return `<a href="${escapeHtml(resolved)}"${title ? ` aria-label="${escapeHtml(title)}"` : ""} data-guide-link>${label}</a>`;
+}
+
 function isSafeHtmlUrl(value, attribute) {
   const normalized = String(value || "").trim();
   if (!normalized) return true;
@@ -660,19 +674,11 @@ function readInlineToken(text, index, context) {
       return { html: `<sup id="footnote-ref-${escapeHtml(key)}-${number}" class="guide-footnote-ref"><a href="#footnote-${escapeHtml(key)}">[${number}]</a></sup>`, nextIndex: index + footnote[0].length };
     }
     const link = text.slice(index).match(/^\[([^\]]+)\]\(([^\s)]+)(?:\s+["']([^"']*)["'])?\)/);
-    if (link) {
-      const label = renderInline(link[1], context);
-      if (!isSafeHtmlUrl(link[2], "href")) return { html: label, nextIndex: index + link[0].length };
-      return { html: `<a href="${escapeHtml(link[2])}"${link[3] ? ` aria-label="${escapeHtml(link[3])}"` : ""} data-guide-link>${label}</a>`, nextIndex: index + link[0].length };
-    }
+    if (link) return { html: renderMarkdownLink(link[1], link[2], link[3], context), nextIndex: index + link[0].length };
     const reference = text.slice(index).match(/^\[([^\]]+)\]\[([^\]]*)\]/);
     if (reference) {
       const target = context.definitions?.get((reference[2] || reference[1]).toLowerCase());
-      if (target) {
-        const label = renderInline(reference[1], context);
-        if (!isSafeHtmlUrl(target.href, "href")) return { html: label, nextIndex: index + reference[0].length };
-        return { html: `<a href="${escapeHtml(target.href)}"${target.title ? ` aria-label="${escapeHtml(target.title)}"` : ""} data-guide-link>${label}</a>`, nextIndex: index + reference[0].length };
-      }
+      if (target) return { html: renderMarkdownLink(reference[1], target.href, target.title, context), nextIndex: index + reference[0].length };
     }
   }
   if (text[index] === "<") {
@@ -911,6 +917,10 @@ function renderSafeHtmlTag(name, attributes, body, context) {
   const tag = String(name || "span").toLowerCase();
   if (!/^[a-z][a-z0-9-]*$/.test(tag)) return renderInline(body, context);
   const safeAttributes = { ...attributes };
+  if (tag === "a") {
+    if (safeAttributes.name && !safeAttributes.id) safeAttributes.id = safeAttributes.name;
+    if (typeof safeAttributes.href === "string") safeAttributes.href = resolveLinkHref(safeAttributes.href, context);
+  }
   const tableWidths = tag === "table" ? parseTableWidthAttribute(safeAttributes.widths) : [];
   const hasExplicitColgroup = tag === "table" && /<colgroup\b/i.test(String(body || ""));
   delete safeAttributes.widths;
@@ -1080,7 +1090,8 @@ function renderFluidPlaceholder(name, attributes, context, inline, body = "") {
       : { attributes: "", template: "" };
     let content = labelSide === "left" || link && iconOption === "right" ? label + icon : icon + label;
     const target = attr(attributes, "linksTo") ?? context.resolveFluidHref?.(spec.id);
-    if (link && target && isSafeHtmlUrl(target, "href")) content = `<a class="guide-fluid-link" href="${escapeHtml(target)}">${content}</a>`;
+    const href = link && target ? resolveLinkHref(target, context) : null;
+    if (href) content = `<a class="guide-fluid-link" href="${escapeHtml(href)}" data-guide-link>${content}</a>`;
     const imageStyle = imageOffset === undefined ? "" : ` style="position:relative;top:${Number(imageOffset) * scale}px"`;
     const source = `<span class="guide-item-placeholder guide-fluid-placeholder ${inline ? "inline" : "block"}" data-fluid-id="${escapeHtml(spec.id)}"${imageStyle}${tooltip.attributes}>${content}${tooltip.template}</span>`;
     return inline ? source : `<div class="guide-item-placeholder-block">${source}</div>`;

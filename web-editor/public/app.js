@@ -1,3 +1,4 @@
+import { createGuidePageResolver } from "./modules/guide-page-links.js";
 import { readBindings } from "./modules/binding-presentation.js";
 import { addPage, createDirectory, createFile, createSampleProject, filesToProject, findFile, isExportSiteFiles, movePath, normalizeProject, renamePath, serializeProject, stripCommonRoot, updateFile } from "./modules/exportsite-adapter.js";
 import { renderMarkdown, parseFrontmatter } from "./modules/markdown-renderer.js";
@@ -22,19 +23,22 @@ function currentFile() { return findFile(state.project, state.project.selectedPa
 
 function pathFromUrl() { return new URL(location.href).searchParams.get("page"); }
 
-function syncPageUrl(mode = "push") {
+function syncPageUrl(mode = "push", hash = "") {
   const url = new URL(location.href);
   if (state.project.selectedPath) url.searchParams.set("page", state.project.selectedPath);
   else url.searchParams.delete("page");
+  url.searchParams.set("lang", state.siteLanguage);
+  url.hash = hash;
   if (url.href === location.href) return;
   history[mode === "replace" ? "replaceState" : "pushState"](null, "", url);
 }
 
-function selectFile(path, historyMode = "push") {
+function selectFile(path, historyMode = "push", hash = "", language = null) {
   if (!findFile(state.project, path)) return false;
-  const changed = state.project.selectedPath !== path;
+  const nextLanguage = normalizeLanguage(language || detectLanguage(path) || state.siteLanguage);
+  const changed = state.project.selectedPath !== path || nextLanguage !== state.siteLanguage;
   state.project.selectedPath = path;
-  state.siteLanguage = normalizeLanguage(detectLanguage(path) || state.siteLanguage);
+  state.siteLanguage = nextLanguage;
   renderLanguageOptions();
   if (changed) {
     renderTree();
@@ -43,7 +47,8 @@ function selectFile(path, historyMode = "push") {
     elements.editor.scrollTop = 0;
     elements.frame.scrollTop = 0;
   }
-  if (historyMode) syncPageUrl(historyMode);
+  if (historyMode) syncPageUrl(historyMode, hash);
+  scrollToPreviewAnchor(hash);
   return true;
 }
 
@@ -61,15 +66,19 @@ function message(key, values = {}) {
 function setProject(project, { restoreFromUrl = false, historyMode = "replace", preferLanguage = false } = {}) {
   state.project = normalizeProject(project);
   const requestedPath = restoreFromUrl ? pathFromUrl() : null;
-  if (requestedPath && findFile(state.project, requestedPath)) state.project.selectedPath = requestedPath;
+  let language;
+  if (requestedPath && findFile(state.project, requestedPath)) {
+    state.project.selectedPath = requestedPath;
+    language = new URL(location.href).searchParams.get("lang");
+  }
   else if (preferLanguage) {
     const preferredLanguage = localStorage.getItem("guidenh-site-language");
-    const language = projectLanguageFor(collectProjectLanguages(state.project), preferredLanguage ? [preferredLanguage] : browserLanguages());
+    language = projectLanguageFor(collectProjectLanguages(state.project), preferredLanguage ? [preferredLanguage] : browserLanguages());
     state.project.selectedPath = localizedPagePath(state.project, state.project.selectedPath, language);
   }
   state.collapsedTreePaths.clear();
   state.selectedDirectory = "";
-  state.siteLanguage = normalizeLanguage(detectLanguage(state.project.selectedPath) || state.siteLanguage);
+  state.siteLanguage = normalizeLanguage(language || detectLanguage(state.project.selectedPath) || state.siteLanguage);
   state.dirty = false;
   elements.name.value = state.project.name;
   renderLanguageOptions();
@@ -79,7 +88,9 @@ function setProject(project, { restoreFromUrl = false, historyMode = "replace", 
   renderPreview();
   elements.editor.scrollTop = 0;
   elements.frame.scrollTop = 0;
-  syncPageUrl(historyMode);
+  const hash = restoreFromUrl && requestedPath === state.project.selectedPath ? location.hash : "";
+  syncPageUrl(historyMode, hash);
+  scrollToPreviewAnchor(hash);
 }
 
 function renderTree() {
@@ -243,7 +254,16 @@ function renderPreview() {
     scrollSync.refresh(file.content, false);
     return;
   }
-  elements.preview.innerHTML = `<article class="guide-page">${renderMarkdown(file.content, { pagePath: file.path, resolveAsset: resolvePreviewAsset, resolveText: resolvePreviewText, resolveBindingTargets: createPreviewBindingTargetResolver(), locale: state.locale })}</article>`;
+  const html = renderMarkdown(file.content, {
+    pagePath: file.path,
+    resolveAsset: resolvePreviewAsset,
+    resolveText: resolvePreviewText,
+    resolvePageHref: createGuidePageResolver(state.project.pages, file.path, state.siteLanguage),
+    resolveBindingTargets: createPreviewBindingTargetResolver(),
+    locale: state.locale,
+    siteLanguage: state.siteLanguage,
+  });
+  elements.preview.innerHTML = `<article class="guide-page">${html}</article>`;
   installPreviewInteractions();
   scrollSync.refresh(file.content, true);
 }
@@ -301,6 +321,7 @@ function ensureRichTooltip() {
     const nestedHost = event.target.closest?.("[data-guide-tooltip-rich]");
     if (nestedHost) showRichTooltip(nestedHost);
   });
+  richTooltipHost.addEventListener("click", followPreviewLink);
   document.body.append(richTooltipHost);
   return richTooltipHost;
 }
@@ -471,19 +492,25 @@ function installPreviewInteractions() {
     const target = link.getAttribute("href");
     if (target?.startsWith("#")) document.getElementById(target.slice(1))?.scrollIntoView({ behavior: "smooth", block: "center" });
   });
-  for (const link of elements.preview.querySelectorAll("a[data-guide-link]")) link.addEventListener("click", (event) => {
-    const href = link.getAttribute("href") || "";
-    if (!href || href.startsWith("#") || /^(?:https?:|mailto:|tel:|javascript:)/i.test(href)) return;
-    const file = findPreviewFile(href, state.project.selectedPath);
-    if (!file || (file.kind !== "markdown" && file.kind !== "html")) return;
+}
+
+function scrollToPreviewAnchor(hash) {
+  if (!hash) return;
+  let anchor = hash.slice(1);
+  try { anchor = decodeURIComponent(anchor); } catch {}
+  elements.preview.querySelector(`[id="${CSS.escape(anchor)}"]`)?.scrollIntoView({ block: "start" });
+}
+
+function followPreviewLink(event) {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const link = event.target.closest?.("a[href]");
+  if (!link || link.target && link.target !== "_self") return;
+  const href = link.getAttribute("href");
+  if (href.startsWith("?page=")) {
+    const url = new URL(href, location.href);
     event.preventDefault();
-    selectFile(file.path);
-    if (href.includes("#")) {
-      let anchor = href.slice(href.indexOf("#") + 1);
-      try { anchor = decodeURIComponent(anchor); } catch (_) {}
-      elements.preview.querySelector(`[id="${CSS.escape(anchor)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  });
+    selectFile(url.searchParams.get("page"), "push", url.hash, url.searchParams.get("lang") || state.siteLanguage);
+  }
 }
 
 function renderLanguageOptions() {
@@ -784,12 +811,13 @@ async function handleAction(action) {
 
 document.documentElement.dataset.theme = state.theme;
 document.addEventListener("click", (event) => { const action = event.target.closest("[data-action]")?.dataset.action; if (action) handleAction(action); });
+elements.preview.addEventListener("click", followPreviewLink);
 elements.filter.addEventListener("input", renderTree);
 elements.language.addEventListener("change", () => {
-  state.siteLanguage = normalizeLanguage(elements.language.value);
-  localStorage.setItem("guidenh-site-language", state.siteLanguage);
-  const target = localizedPagePath(state.project, state.project.selectedPath, state.siteLanguage);
-  if (target !== state.project.selectedPath) selectFile(target);
+  const language = normalizeLanguage(elements.language.value);
+  localStorage.setItem("guidenh-site-language", language);
+  const target = localizedPagePath(state.project, state.project.selectedPath, language);
+  selectFile(target, "push", location.hash, language);
 });
 elements.uiLanguage.addEventListener("change", () => {
   state.locale = uiLanguageFor(elements.uiLanguage.value);
@@ -825,7 +853,7 @@ elements.bundleInput.addEventListener("change", async () => {
 window.addEventListener("beforeunload", (event) => { if (state.dirty) { event.preventDefault(); event.returnValue = ""; } });
 window.addEventListener("popstate", () => {
   const requestedPath = pathFromUrl();
-  if (!requestedPath || !selectFile(requestedPath, null)) syncPageUrl("replace");
+  if (!requestedPath || !selectFile(requestedPath, null, location.hash, new URL(location.href).searchParams.get("lang"))) syncPageUrl("replace");
 });
 
 const restored = await loadProject();

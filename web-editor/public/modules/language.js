@@ -1,6 +1,7 @@
 import { UI_LANGUAGES } from "./ui-copy.js";
 
 export { UI_LANGUAGES };
+export { localizedPagePath } from "./guide-page-links.js";
 
 export function normalizeLanguage(value) {
   const normalized = String(value || "").trim().replaceAll("-", "_").toLowerCase();
@@ -85,25 +86,6 @@ export function collectProjectLanguages(project) {
     if (language) values.add(language);
   }
   return values.size ? [...values].sort() : ["en_us"];
-}
-
-export function localizedPagePath(project, path, language) {
-  const wanted = normalizeLanguage(language);
-  const files = (project?.files || []).filter((file) => file.kind === "markdown" || file.kind === "html");
-  const direct = files.find((file) => file.path === path && detectLanguage(file.path) === wanted);
-  if (direct) return direct.path;
-  const sourceLanguage = detectLanguage(path);
-  if (sourceLanguage) {
-    const segments = path.split("/");
-    const index = segments.findIndex((segment) => /^[a-z]{2,3}(?:[_-][a-z0-9]{2,8}){0,2}$/i.test(segment.replace(/^_/, "")) && normalizeLanguage(segment.replace(/^_/, "")) === sourceLanguage);
-    if (index >= 0) segments[index] = `${segments[index].startsWith("_") ? "_" : ""}${wanted}`;
-    const candidate = segments.join("/");
-    const found = files.find((file) => file.path === candidate);
-    if (found) return found.path;
-  }
-  const filename = path.split("/").pop();
-  const found = files.find((file) => (file.kind === "markdown" || file.kind === "html") && file.path.endsWith(`/${filename}`) && detectLanguage(file.path) === wanted);
-  return found?.path || files.find((file) => detectLanguage(file.path) === wanted)?.path || path;
 }
 
 export function translatedString(language, key) {
