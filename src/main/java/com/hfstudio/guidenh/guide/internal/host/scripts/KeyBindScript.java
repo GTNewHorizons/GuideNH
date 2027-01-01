@@ -28,9 +28,12 @@ public class KeyBindScript implements LytScript {
             if (bindId == null) return;
             var mapping = KeyBindTagCompiler.findMapping(bindId);
             String display = mapping != null ? KeyBindTagCompiler.describeMapping(mapping) : "[" + bindId + "]";
+            if (display.equals(placeholder.getText()) && placeholder.getStyle() == TextStyle.EMPTY) return;
+
+            // Update in place so the host resolves the current binding on every mount instead of caching it.
             placeholder.setText(display);
             placeholder.setStyle(TextStyle.EMPTY);
-            ctx.replace(placeholder);
+            placeholder.invalidateLayout();
         }
     }
 }
