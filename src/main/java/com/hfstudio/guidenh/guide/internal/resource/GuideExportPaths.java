@@ -27,12 +27,20 @@ public class GuideExportPaths {
     }
 
     public static Path resolve(Path root, String name) throws IOException {
-        return new GuideLocalPathPolicy(root).resolveForWrite(relative(name));
+        return GuideLocalPathPolicy.forExport(root)
+            .resolveForWrite(relative(name));
     }
 
     public static void prepareDirectory(Path directory) throws IOException {
-        var policy = new GuideLocalPathPolicy(directory);
-        Path output = policy.resolveForWrite(policy.getRootDirectory());
+        var policy = GuideLocalPathPolicy.forExport(directory);
+        createEmptyDirectory(policy.resolveForWrite(policy.getRootDirectory()));
+    }
+
+    public static void prepareDirectory(Path root, String name) throws IOException {
+        createEmptyDirectory(resolve(root, name));
+    }
+
+    private static void createEmptyDirectory(Path output) throws IOException {
         Files.createDirectories(output);
         try (var entries = Files.newDirectoryStream(output)) {
             if (entries.iterator()

@@ -41,8 +41,7 @@ public class ExportTask {
 
     public Result run() throws IOException {
         GuideExportPaths.prepareDirectory(outDir);
-        Path pagesDir = outDir.resolve("pages");
-        Files.createDirectories(pagesDir);
+        Files.createDirectories(outDir.resolve("pages"));
 
         List<String> pageIds = new ArrayList<>();
         int ok = 0;
@@ -52,7 +51,7 @@ public class ExportTask {
             try {
                 ResourceLocation id = page.getId();
                 Path rel = GuideExportPaths
-                    .resolve(pagesDir, id.getResourceDomain() + "/" + id.getResourcePath() + ".json");
+                    .resolve(outDir, "pages/" + id.getResourceDomain() + "/" + id.getResourcePath() + ".json");
                 PageJsonWriter.write(page, rel);
                 pageIds.add(
                     page.getId()
@@ -67,13 +66,12 @@ public class ExportTask {
         int assetsCopied = 0;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc != null && mc.getResourceManager() != null) {
-            Path assetsDir = outDir.resolve("assets");
             for (ResourceLocation id : collector.textures) {
                 try {
                     String extension = GuideExportMedia.IMAGE.extension(id.getResourcePath());
                     if (extension.isEmpty()) continue;
                     Path dest = GuideExportPaths
-                        .resolve(assetsDir, id.getResourceDomain() + "/" + id.getResourcePath());
+                        .resolve(outDir, "assets/" + id.getResourceDomain() + "/" + id.getResourcePath());
                     byte[] bytes = GuideResourceAccess.readBytes(mc.getResourceManager(), id);
                     if (!GuideExportMedia.matches(extension, bytes)) continue;
                     Files.createDirectories(dest.getParent());

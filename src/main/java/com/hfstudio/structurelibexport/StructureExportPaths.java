@@ -39,7 +39,7 @@ public class StructureExportPaths {
     }
 
     public static String readConfig(String name) throws IOException {
-        var policy = new GuideLocalPathPolicy(Path.of("config", "guidenh", "structure_exports"));
+        var policy = GuideLocalPathPolicy.forExport(Path.of("config", "guidenh", "structure_exports"));
         Path relative = GuideExportPaths.relative(name);
         if (!name.toLowerCase(Locale.ROOT)
             .endsWith(".json")) {

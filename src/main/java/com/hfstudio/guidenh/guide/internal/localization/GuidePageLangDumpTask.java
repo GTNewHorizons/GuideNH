@@ -208,7 +208,7 @@ public class GuidePageLangDumpTask {
         for (var entry : entriesByFile.entrySet()) {
             LangFileTarget file = entry.getKey();
             Path target = GuideExportPaths
-                .resolve(outDir.resolve("assets"), file.namespace() + "/lang/" + file.language() + ".lang");
+                .resolve(outDir, "assets/" + file.namespace() + "/lang/" + file.language() + ".lang");
             Files.createDirectories(target.getParent());
 
             List<String> lines = new ArrayList<>();

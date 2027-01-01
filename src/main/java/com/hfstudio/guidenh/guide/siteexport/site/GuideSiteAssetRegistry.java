@@ -127,7 +127,7 @@ public class GuideSiteAssetRegistry implements AutoCloseable {
         }
         synchronized (pathLock(directory)) {
             if (!initializedDirectories.contains(directory)) {
-                GuideExportPaths.prepareDirectory(directory);
+                GuideExportPaths.prepareDirectory(outDir, directory.toString());
                 initializedDirectories.add(directory);
             }
         }
@@ -158,7 +158,7 @@ public class GuideSiteAssetRegistry implements AutoCloseable {
                     producerNanos.addAndGet(System.nanoTime() - startedAt);
                     encodedBytes.addAndGet(content.length);
                     long writeStartedAt = System.nanoTime();
-                    ensureDirectory(absolute.getParent());
+                    ensureDirectory(relative.getParent());
                     synchronized (pathLock(relative)) {
                         if (!completedPaths.contains(relative)) {
                             Files.write(absolute, content, StandardOpenOption.CREATE_NEW);

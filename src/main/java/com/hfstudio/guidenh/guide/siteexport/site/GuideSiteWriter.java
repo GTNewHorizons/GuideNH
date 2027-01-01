@@ -159,7 +159,7 @@ public class GuideSiteWriter {
         String langSwitcherHtml, String sidebarHtml, String contentHtml, List<String> templateHtml, String title)
         throws Exception {
         Path pagePath = GuideExportPaths
-            .resolve(outDir.resolve("guides"), String.join("/", namespace, guidePath, language, pageRelativeFile));
+            .resolve(outDir, String.join("/", "guides", namespace, guidePath, language, pageRelativeFile));
         Files.createDirectories(pagePath.getParent());
 
         if (pageLayout == null) {
@@ -178,13 +178,13 @@ public class GuideSiteWriter {
     public void writeNavigationIndex(Path outDir, String namespace, String guidePath, String language, String json)
         throws Exception {
         Path path = GuideExportPaths
-            .resolve(outDir.resolve("_data/nav"), String.join("/", namespace, guidePath, language + ".json"));
+            .resolve(outDir, String.join("/", "_data/nav", namespace, guidePath, language + ".json"));
         Files.createDirectories(path.getParent());
         Files.writeString(path, json, StandardOpenOption.CREATE_NEW);
     }
 
     public void writeSearchIndex(Path outDir, String language, String json) throws Exception {
-        Path path = GuideExportPaths.resolve(outDir.resolve("_data/search"), language + ".json.gz");
+        Path path = GuideExportPaths.resolve(outDir, "_data/search/" + language + ".json.gz");
         Files.createDirectories(path.getParent());
         try (GZIPOutputStream gzip = new GZIPOutputStream(Files.newOutputStream(path, StandardOpenOption.CREATE_NEW)) {
 
